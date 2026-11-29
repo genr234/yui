@@ -389,6 +389,33 @@ describe('PadSession fallback', () => {
     expect(control.json().at(-1)).toEqual({ t: 'event', control: 'x', kind: 'tap' })
   })
 
+  test('retryDirect asks for a fresh peer at once, only in fallback', async () => {
+    const s = setup()
+    s.session.start()
+    s.connect()
+    await s.offer()
+    const hellos = () => s.sock().signals().filter((x) => x.type === 'hello').length
+    // Advance with the server's pings, so the cable stays up.
+    const wait = (ms: number) => {
+      for (let t = 0; t < ms; t += 1000) {
+        s.clock.advance(Math.min(1000, ms - t))
+        s.sock().frame({ type: 'ping', message: t })
+      }
+    }
+    expect(s.session.retryDirect()).toBe(false) // not in fallback yet
+    wait(FALLBACK_MS + 1)
+    expect(s.states.at(-1)).toBe('fallback')
+    const before = hellos()
+    expect(s.session.retryDirect()).toBe(true)
+    expect(hellos()).toBe(before + 1)
+    // The timer restarts: no extra hello until a full RENEGOTIATE_MS later.
+    wait(RENEGOTIATE_MS - 1000)
+    expect(hellos()).toBe(before + 1)
+    wait(2000)
+    expect(s.sockets.length).toBe(1)
+    expect(hellos()).toBe(before + 2)
+  })
+
   test('a cable drop while the data channel works keeps the pad online', async () => {
     const s = setup()
     s.session.start()

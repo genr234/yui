@@ -8,6 +8,7 @@
   import ReactSheet from './ReactSheet.svelte'
   import { TOAST_MS, loadPokes, pokedText, savePokes } from './social'
   import ConnSteps from './ConnSteps.svelte'
+  import WifiHelp from './WifiHelp.svelte'
   import Icon from './Icon.svelte'
   import { guideEntries, hasButtons } from './layout/guide'
   import ProfileSheet from './ProfileSheet.svelte'
@@ -83,7 +84,24 @@
   }
 
   // ---------------------------------------------------------------- session
-  let conn: ConnState = demoTree ? 'online' : 'connecting'
+  // Dev preview of the Wi-Fi help: `?demo=layout&wifi=Yui-Kiosk` (or `&wifi=` for no hotspot).
+  const demoWifi = import.meta.env.DEV && demoTree ? new URLSearchParams(location.search).get('wifi') : null
+  let conn: ConnState = demoTree ? (demoWifi !== null ? 'fallback' : 'online') : 'connecting'
+  if (demoWifi) wifiSsid = demoWifi
+  let wifiOpen = true
+  function retryDirect() {
+    if (demoTree) return void setTimeout(() => setConn('online'), 1500)
+    session?.retryDirect()
+  }
+  /** Track the link; cheer when a fallback turns into a direct link. */
+  function setConn(s: ConnState) {
+    if (conn === 'fallback' && s === 'online') {
+      showToast("Direct link is back. You're good to go!")
+      playHaptic({ name: 'success' })
+    }
+    if (s === 'fallback' && conn !== 'fallback') wifiOpen = true
+    conn = s
+  }
   let session: PadSession | null = null
   let tree: Node | null = demoTree
   let layoutVersion = -Infinity
@@ -514,7 +532,7 @@
       },
       {
         state: (s) => {
-          conn = s
+          setConn(s)
           // Tell the kiosk our poke setting each time the link comes up.
           if (s === 'online' || s === 'fallback') sendPokes()
           if (s === 'kicked' || s === 'ended' || s === 'closed') {
@@ -761,7 +779,13 @@
         {#if player.speaker_channel}<b class="channel" aria-hidden="true">{player.speaker_channel === 'left' ? 'L' : 'R'}</b>{/if}
       </span>
     {/if}
-    <span class="conn {conn}" title={connLabel}><span class="dot"></span><span class="txt">{connLabel}</span></span>
+    {#if conn === 'fallback'}
+      <button class="conn {conn}" type="button" title="Show Wi-Fi help" on:click={() => (wifiOpen = true)}
+        ><span class="dot"></span><span class="txt">{connLabel}</span></button
+      >
+    {:else}
+      <span class="conn {conn}" title={connLabel}><span class="dot"></span><span class="txt">{connLabel}</span></span>
+    {/if}
     <!-- Round kit buttons. Features add their own white .tool button inside .tools
          (reactions, snapshot, ...); Home stays the yellow one at the far right. -->
     <div class="tools">
@@ -845,15 +869,8 @@
 
     {#if conn === 'fallback'}
       <!-- Input frames only travel peer to peer, so on the fallback the
-           buttons don't reach the game: say how to get a direct link. -->
-      <div class="slow-link kit-panel" role="status">
-        <strong>Can't reach the kiosk directly</strong>
-        {#if wifiSsid}
-          <span>Join the Wi-Fi <b>{wifiSsid}</b> (scan its QR on the kiosk screen), then come back here.</span>
-        {:else}
-          <span>Join the same Wi-Fi as the kiosk, then come back here.</span>
-        {/if}
-      </div>
+           buttons don't reach the game: walk the player onto the kiosk Wi-Fi. -->
+      <WifiHelp ssid={wifiSsid} {kioskName} onRetry={retryDirect} bind:open={wifiOpen} />
     {/if}
 
     {#if sensitive}
@@ -990,6 +1007,10 @@
     color: var(--ink-muted);
     font-size: 0.8rem;
     font-weight: 800;
+  }
+  button.conn {
+    border: 0;
+    box-shadow: inset 0 0 0 2px var(--kit-yellow);
   }
   .conn .dot {
     width: 12px;
@@ -1266,8 +1287,7 @@
     font-size: 0.9rem;
     font-weight: 800;
   }
-  .idle-warning,
-  .slow-link {
+  .idle-warning {
     position: absolute;
     left: 12px;
     right: 12px;
@@ -1282,16 +1302,11 @@
     top: 12px;
     border-color: var(--kit-yellow);
   }
-  .slow-link {
-    bottom: 16px;
-  }
-  .idle-warning strong,
-  .slow-link strong {
+  .idle-warning strong {
     font-size: 1.1rem;
     font-weight: 900;
   }
-  .idle-warning span,
-  .slow-link span {
+  .idle-warning span {
     color: var(--ink-muted);
     font-weight: 600;
   }

@@ -124,7 +124,21 @@ export class PadSession {
 
   /** Network back / tab visible: check the cable right away. */
   wake() {
-    if (!this.done) this.cable.reconnectNow()
+    if (this.done) return
+    this.cable.reconnectNow()
+    // Coming back (say, from the Wi-Fi settings) is the best moment to try
+    // for a direct link again, rather than waiting out RENEGOTIATE_MS.
+    this.retryDirect()
+  }
+
+  /** In fallback, ask the kiosk for a fresh peer now and restart the timer. */
+  retryDirect(): boolean {
+    if (this.done || !this.fallback) return false
+    if (this.renegotiateTimer !== null) this.timers.clearTimeout(this.renegotiateTimer)
+    this.renegotiateTimer = null
+    this.signal('hello')
+    this.enterFallback() // re-arm
+    return true
   }
 
   /** Send a control object over the data channel, or over the cable in fallback. */
