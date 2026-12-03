@@ -28,7 +28,7 @@ class ProcessAssetJobTest < ActiveSupport::TestCase
     assert_equal(
       {
         "game_id" => "RMCE01", "platform" => "wii", "region" => "US", "disc_title" => "MARIO KART WII",
-        "format" => "rvz", "cover_url" => "https://yui.example.com/covers/RMCE01.png"
+        "format" => "rvz", "revision" => 0, "cover_url" => "https://yui.example.com/covers/RMCE01.png"
       },
       asset.metadata
     )
