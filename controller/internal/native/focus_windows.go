@@ -188,10 +188,25 @@ func pointerDown() bool {
 	return state&0x8000 != 0
 }
 
-func (SystemFocus) Hold(pid int, skip []*regexp.Regexp, stop, release <-chan struct{}) {
+func (f SystemFocus) Hold(pid int, skip []*regexp.Regexp, stop, release <-chan struct{}) {
+	f.HoldWithPeers(pid, nil, skip, stop, release)
+}
+
+func (SystemFocus) HoldWithPeers(pid int, peers []int, skip []*regexp.Regexp, stop, release <-chan struct{}) {
 	ticker := time.NewTicker(holdPoll)
 	defer ticker.Stop()
 	var awaySince time.Time
+	allowedPID := func(p int) bool {
+		if p == pid {
+			return true
+		}
+		for _, peer := range peers {
+			if peer > 0 && p == peer {
+				return true
+			}
+		}
+		return false
+	}
 	for {
 		select {
 		case <-stop:
@@ -200,7 +215,7 @@ func (SystemFocus) Hold(pid int, skip []*regexp.Regexp, stop, release <-chan str
 			return
 		case <-ticker.C:
 		}
-		if fg := windows.GetForegroundWindow(); fg != 0 && windowPID(fg) == pid {
+		if fg := windows.GetForegroundWindow(); fg != 0 && allowedPID(windowPID(fg)) {
 			awaySince = time.Time{}
 			continue
 		}

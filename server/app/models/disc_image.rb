@@ -34,7 +34,11 @@ class DiscImage
     "U" => "AU", "R" => "RU"
   }.freeze
 
-  Result = Data.define(:format, :game_id, :platform, :disc_title) do
+  Result = Data.define(:format, :game_id, :platform, :disc_title, :revision) do
+    def initialize(format:, game_id:, platform:, disc_title:, revision: nil)
+      super
+    end
+
     def region
       DiscImage.region_for(game_id)
     end
@@ -44,7 +48,7 @@ class DiscImage
     end
   end
 
-  UNKNOWN = Result.new(format: "unknown", game_id: nil, platform: nil, disc_title: nil)
+  UNKNOWN = Result.new(format: "unknown", game_id: nil, platform: nil, disc_title: nil, revision: nil)
 
   def self.read(path)
     new(path).read
@@ -103,7 +107,7 @@ class DiscImage
     game_id = header && header.byteslice(0, 6)
     return unless platform && game_id&.match?(GAME_ID_FORMAT)
 
-    Result.new(format: format, game_id: game_id, platform: platform, disc_title: title_from(header))
+    Result.new(format: format, game_id: game_id, platform: platform, disc_title: title_from(header), revision: revision_from(header))
   end
 
   def ciso
@@ -146,7 +150,11 @@ class DiscImage
     game_id = header.byteslice(0, 6)
     return unless game_id.match?(GAME_ID_FORMAT)
 
-    Result.new(format: format, game_id: game_id, platform: wii ? "wii" : "gamecube", disc_title: title_from(header))
+    Result.new(format: format, game_id: game_id, platform: wii ? "wii" : "gamecube", disc_title: title_from(header), revision: revision_from(header))
+  end
+
+  def revision_from(header)
+    header.byteslice(7, 1)&.unpack1("C")
   end
 
   def title_from(header)

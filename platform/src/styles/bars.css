@@ -33,6 +33,13 @@
 	border-top: 4px solid var(--bar-lip);
 }
 
+/* Standalone floating border window (above Lossless Scaling): fill the whole strip. */
+.letterbox-bar.standalone {
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+
 .bar-zone {
 	display: flex;
 	align-items: center;
@@ -118,6 +125,110 @@
 .bar-exit:active {
 	transform: translateY(3px);
 	border-bottom-width: 2px;
+}
+
+/* Performance stats toggle button & HUD strip in the top letterbox bar. */
+.bar-stats-btn {
+	position: absolute;
+	top: 14px;
+	right: 14px;
+	z-index: 3;
+	display: grid;
+	place-items: center;
+	box-sizing: border-box;
+	width: 52px;
+	height: 52px;
+	padding: 0;
+	border: 2px solid #c4c9d5;
+	border-bottom-width: 5px;
+	border-radius: 14px;
+	color: #3a4151;
+	background: #fbfcfe;
+	cursor: pointer;
+	pointer-events: auto;
+}
+
+.bar-stats-btn.shifted {
+	right: 76px;
+}
+
+.bar-stats-btn.on {
+	color: #fff;
+	border-color: #166534;
+	background: #22a06b;
+}
+
+.bar-stats-btn:active {
+	transform: translateY(3px);
+	border-bottom-width: 2px;
+}
+
+.perf-hud {
+	position: absolute;
+	left: 16px;
+	bottom: 12px;
+	z-index: 2;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+	padding: 7px 14px;
+	border: 3px solid #b9bfcd;
+	border-bottom: 5px solid #9ea5b7;
+	border-radius: 16px;
+	color: #1e2430;
+	background: rgba(244, 246, 251, 0.96);
+	font-variant-numeric: tabular-nums;
+	pointer-events: none;
+}
+
+.perf-metric {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 5px;
+	line-height: 1.1;
+}
+
+.perf-label {
+	font-size: 13px;
+	font-weight: 800;
+	letter-spacing: 0.04em;
+	color: #6a7287;
+}
+
+.perf-val {
+	font-size: 20px;
+	font-weight: 900;
+	color: #1e2430;
+}
+
+.perf-sub {
+	font-size: 13px;
+	font-weight: 700;
+	color: #6a7287;
+}
+
+.perf-warm .perf-val {
+	color: #b45309;
+}
+
+.perf-hot .perf-val {
+	color: #dc2626;
+}
+
+.perf-spark {
+	display: block;
+	color: #2a84cb;
+}
+
+.perf-badge {
+	padding: 2px 8px;
+	border-radius: 999px;
+	font-size: 12px;
+	font-weight: 900;
+	letter-spacing: 0.06em;
+	color: #fff;
+	background: #2a84cb;
 }
 
 /* ---- Social layer: seat chips, balloons, combo, hype, join corner ---------

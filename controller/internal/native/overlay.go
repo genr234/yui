@@ -45,12 +45,24 @@ func (m *Manager) applyOverlay(s *session, give bool) {
 	default:
 	}
 	m.releaseHold(s)
+	m.mu.Lock()
+	borders := s.borders
+	m.mu.Unlock()
 	if m.overlayWanted() {
+		if borders != nil {
+			borders.SetVisible(false)
+		}
 		m.cfg.Focus.Restore(s.focus)
 		return
 	}
 	if give {
 		m.cfg.Focus.Give(s.info.PID, s.skip, s.focusStop)
+	}
+	if borders != nil {
+		borders.SetVisible(true)
+	}
+	if s.skipFocusHold {
+		return
 	}
 	keeper, ok := m.cfg.Focus.(FocusKeeper)
 	if !ok {
@@ -59,8 +71,16 @@ func (m *Manager) applyOverlay(s *session, give bool) {
 	release, done := make(chan struct{}), make(chan struct{})
 	s.holdRelease, s.holdDone = release, done
 	pid, skip, stop := s.info.PID, s.skip, s.focusStop
+	var peers []int
+	if s.scalerPID > 0 {
+		peers = []int{s.scalerPID}
+	}
 	go func() {
 		defer close(done)
+		if peerKeeper, ok := keeper.(PeerFocusKeeper); ok && len(peers) > 0 {
+			peerKeeper.HoldWithPeers(pid, peers, skip, stop, release)
+			return
+		}
 		keeper.Hold(pid, skip, stop, release)
 	}()
 }

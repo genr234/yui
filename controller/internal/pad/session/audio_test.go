@@ -118,8 +118,8 @@ type audioPhone struct {
 	// Opus TOC bit 2: stereo or mono packets (a stereo pair sends mono).
 	stereoPkts atomic.Int64
 	monoPkts   atomic.Int64
-	offers  atomic.Int64
-	mime    atomic.Value
+	offers     atomic.Int64
+	mime       atomic.Value
 
 	mu        sync.Mutex
 	control   *webrtc.DataChannel

@@ -101,6 +101,9 @@ type Config struct {
 	// targets) and when the last one leaves those steps or the session. The
 	// kiosk lifts its page above a native game meanwhile. Must not block.
 	Calibrating func(active bool)
+	// Stats is called when a phone toggles the kiosk's performance stats HUD
+	// from its Home sheet.
+	Stats func(playerID string, enabled bool)
 }
 
 // Router owns the focus stack and the session binding.
@@ -114,6 +117,7 @@ type Router struct {
 	players   map[string]protocol.Player // ready players
 	sensitive bool
 	playing   bool
+	stats     bool
 	lastInput map[string]protocol.InputState // per player, for Activity
 
 	// Snap the screen: per-phone rate limit and in-flight flag (mu).
@@ -273,6 +277,22 @@ func (r *Router) Sensitive() bool {
 	return r.sensitive
 }
 
+// SetStats records whether the kiosk's performance stats HUD is visible and
+// syncs that switch to every ready phone.
+func (r *Router) SetStats(enabled bool) {
+	r.mu.Lock()
+	changed := r.stats != enabled
+	r.stats = enabled
+	ids := r.readyIDs()
+	r.mu.Unlock()
+	if !changed {
+		return
+	}
+	for _, id := range ids {
+		r.sendStats(id, enabled)
+	}
+}
+
 // Haptic vibrates one phone. pattern is in ms, like navigator.vibrate.
 func (r *Router) Haptic(playerID string, pattern []int) error {
 	if len(pattern) == 0 {
@@ -349,6 +369,7 @@ func (r *Router) onPlayer(ev session.PlayerEvent) {
 		r.mu.Lock()
 		r.players[id] = ev.Player
 		sensitive := r.sensitive
+		stats := r.stats
 		r.mu.Unlock()
 		// The phone may be new or reconnecting: always send it a layout.
 		r.pushMu.Lock()
@@ -356,6 +377,9 @@ func (r *Router) onPlayer(ev session.PlayerEvent) {
 		r.pushMu.Unlock()
 		if sensitive {
 			r.sendSensitive(id, true)
+		}
+		if stats {
+			r.sendStats(id, true)
 		}
 		if layer, _ := r.stack.Top(); layer > hub.LayerShell {
 			r.sendPlaying(id, true)
@@ -423,6 +447,12 @@ func (r *Router) onControl(playerID string, msg any) {
 		}
 		if m.Action == "calibrate" {
 			r.onCalibrate(playerID, m.Value)
+			return
+		}
+		if m.Action == "stats" {
+			if enabled, ok := m.Value.(bool); ok && r.cfg.Stats != nil {
+				r.cfg.Stats(playerID, enabled)
+			}
 			return
 		}
 		err = r.stack.System(playerID, m)
@@ -560,6 +590,12 @@ func (r *Router) sendPlaying(playerID string, playing bool) {
 func (r *Router) sendSensitive(playerID string, active bool) {
 	if err := r.send(playerID, protocol.System{T: "system", Action: "sensitive", Value: active}); err != nil {
 		log.Printf("pad hub: sensitive to %s: %v", playerID, err)
+	}
+}
+
+func (r *Router) sendStats(playerID string, enabled bool) {
+	if err := r.send(playerID, protocol.System{T: "system", Action: "stats", Value: enabled}); err != nil {
+		log.Printf("pad hub: stats to %s: %v", playerID, err)
 	}
 }
 

@@ -45,21 +45,73 @@
                         <%= select_tag :lossless_scaling, options_from_collection_for_select(scalers, :id, :title, asset.metadata["lossless_scaling"]), include_blank: "Off", id: nil %>
                       </label>
                       <% if scalers.empty? %>
-                        <small>Upload a licensed ZIP as Runtime <code>lossless-scaling</code>, with <code>LosslessScaling.exe</code> at the root.</small>
+                        <small>Upload a licensed ZIP as Runtime <code>lossless-scaling</code>, with <code>LosslessScaling.exe</code> and <code>Lossless.dll</code> at the root.</small>
                       <% else %>
+                        <% ls_prof = asset.metadata["lossless_scaling_profile"].is_a?(Hash) ? asset.metadata["lossless_scaling_profile"] : {} %>
+                        <fieldset>
+                          <legend>Managed Lossless Scaling profile</legend>
+                          <small>Yui writes a temporary <code>Yui</code> AutoScale profile for <code><%= DolphinPatch.game?(asset) ? "Dolphin.exe" : "Cemu.exe" %></code> in <code>Settings.xml</code> before launch (with Aspect Ratio fit for portrait displays), keeps Yui’s top/bottom borders visible above LSFG, and cleans up on exit.</small>
+                          <label class="field">
+                            <span>Frame generation</span>
+                            <%= select_tag "lossless_scaling_profile[frame_generation]", options_for_select([["LSFG 3 (recommended)", "LSFG3"], ["LSFG 2", "LSFG2"], ["Off (scaling only)", "Off"]], ls_prof["frame_generation"] || "LSFG3"), id: nil %>
+                          </label>
+                          <label class="field">
+                            <span>Frame multiplier</span>
+                            <%= select_tag "lossless_scaling_profile[multiplier]", options_for_select([["2×", "2"], ["3×", "3"], ["4×", "4"]], (ls_prof["multiplier"] || 2).to_s), id: nil %>
+                          </label>
+                          <%= hidden_field_tag "lossless_scaling_profile[performance_mode]", "0", id: nil %>
+                          <label>
+                            <%= check_box_tag "lossless_scaling_profile[performance_mode]", "1", ls_prof.key?("performance_mode") ? ls_prof["performance_mode"] : true, id: nil %>
+                            Performance mode (recommended on Intel iGPU / UHD 620)
+                          </label>
+                          <label class="field">
+                            <span>Flow scale</span>
+                            <%= select_tag "lossless_scaling_profile[flow_scale]", options_for_select([["50% (fastest)", "50"], ["75% (balanced)", "75"], ["100% (sharpest)", "100"]], (ls_prof["flow_scale"] || 75).to_s), id: nil %>
+                          </label>
+                          <label class="field">
+                            <span>Upscaling algorithm</span>
+                            <%= select_tag "lossless_scaling_profile[scaling_type]", options_for_select([["Off (frame gen only)", "Off"], ["LS1", "LS1"], ["FSR", "FSR"], ["NIS", "NIS"], ["Sharp Bilinear", "SharpBilinear"], ["Integer", "Integer"], ["Nearest", "Nearest"]], ls_prof["scaling_type"] || "Off"), id: nil %>
+                          </label>
+                          <label class="field">
+                            <span>Capture API</span>
+                            <%= select_tag "lossless_scaling_profile[capture_api]", options_for_select([["WGC (recommended)", "WGC"], ["DXGI", "DXGI"]], ls_prof["capture_api"] || "WGC"), id: nil %>
+                          </label>
+                          <label class="field">
+                            <span>Auto-scale delay (seconds)</span>
+                            <%= select_tag "lossless_scaling_profile[auto_scale_delay]", options_for_select([["0s", "0"], ["2s", "2"], ["3s (default)", "3"], ["5s", "5"], ["8s", "8"]], (ls_prof.key?("auto_scale_delay") ? ls_prof["auto_scale_delay"] : 3).to_s), id: nil %>
+                          </label>
+                          <%= hidden_field_tag "lossless_scaling_profile[draw_fps]", "0", id: nil %>
+                          <label>
+                            <%= check_box_tag "lossless_scaling_profile[draw_fps]", "1", ls_prof["draw_fps"] == true, id: nil %>
+                            Draw Lossless Scaling FPS counter
+                          </label>
+                        </fieldset>
                         <label>
                           <%= check_box_tag :lossless_scaling_setup, "1", asset.metadata["lossless_scaling_setup"], id: nil %>
-                          Open the Lossless Scaling window for setup
+                          Manual setup mode (open Lossless Scaling window instead of applying the managed profile)
                         </label>
-                        <small>With a runtime selected, launch the game and switch to Lossless Scaling with Alt+Tab. Add a profile for <code><%= DolphinPatch.game?(asset) ? "Dolphin.exe" : "Cemu.exe" %></code> and enable Auto Scale. Clear this option after setup.</small>
+                        <small>Only needed if you want to edit Lossless Scaling’s own settings directly on the kiosk. Focus hold is paused while setup mode is enabled, and Lossless Scaling closes gracefully when the game exits.</small>
                       <% end %>
                       <%= hidden_field_tag :show_performance, "0", id: nil %>
                       <label>
                         <%= check_box_tag :show_performance, "1", asset.metadata["show_performance"], id: nil %>
-                        Show emulator FPS while playing
+                        Show live performance stats HUD (FPS, frametime, CPU, GPU, RAM)
                       </label>
-                      <small>Measure a baseline with LSFG off. Then try LSFG 2× with Draw FPS enabled in Lossless Scaling. Compare the same scene for FPS, stutter, and input lag; the emulator counter does not include generated frames.</small>
+                      <small>Enables the kiosk HUD and the emulator’s FPS/frametime overlay on launch. You can also toggle the kiosk HUD live from the top bar or the phone Home menu.</small>
                       <%= submit_tag "Save graphics settings", class: "button button--ghost button--small" %>
+                    <% end %>
+                  </details>
+                <% elsif asset.game? %>
+                  <details class="asset-graphic-packs">
+                    <summary>Performance stats<%= " · On" if asset.metadata["show_performance"] %></summary>
+                    <%= form_with url: graphic_packs_account_asset_path(account, asset), method: :patch, data: { turbo_frame: "_top" } do %>
+                      <%= hidden_field_tag :show_performance, "0", id: nil %>
+                      <label>
+                        <%= check_box_tag :show_performance, "1", asset.metadata["show_performance"], id: nil %>
+                        Show live performance stats HUD while playing (FPS, frametime, CPU, GPU, RAM)
+                      </label>
+                      <small>Turns on the kiosk stats HUD when this game launches. You can also toggle it live from the kiosk top bar or any phone’s Home menu.</small>
+                      <%= submit_tag "Save", class: "button button--ghost button--small" %>
                     <% end %>
                   </details>
                 <% end %>
@@ -67,18 +119,8 @@
                   <%= render "assets/graphic_packs", account: account, game: asset, catalog: catalog,
                         packs: CemuGraphicPacks.compatible(pack_index, asset.metadata["title_id"]) %>
                 <% elsif DolphinPatch.game?(asset) %>
-                  <% patches = DolphinPatch.compatible(assets, asset) %>
-                  <details class="asset-graphic-packs">
-                    <summary>Dolphin patches</summary>
-                    <%= form_with url: graphic_packs_account_asset_path(account, asset), method: :patch, data: { turbo_frame: "_top" } do %>
-                      <small>Upload a Gecko GameINI with the filename <%= asset.game_id %>.ini as a Runtime. Check the disc revision before applying it.</small>
-                      <label class="field">
-                        <span>Patch</span>
-                        <%= select_tag :patch_id, options_from_collection_for_select(patches, :id, :title, asset.metadata["dolphin_patch_id"]), include_blank: "Off", id: nil %>
-                      </label>
-                      <%= submit_tag "Save patch", class: "button button--ghost button--small" %>
-                    <% end %>
-                  </details>
+                  <%= render "assets/dolphin_patches", account: account, game: asset,
+                        patches: DolphinPatch.compatible(assets, asset) %>
                 <% end %>
                 <% if asset.image? && (games = assets.select { |candidate| candidate.game? && candidate.ready? }).any? %>
                   <%= form_with url: account_asset_path(account, asset), method: :patch, class: "asset-cover-form", data: { turbo_frame: "_top" } do |form| %>

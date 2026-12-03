@@ -26,6 +26,7 @@ module ActiveSupport
 
     setup do
       GameCover.downloader = ->(_uri) { nil }
+      DolphinPatch.downloader = ->(_uri) { nil }
     end
 
     teardown do

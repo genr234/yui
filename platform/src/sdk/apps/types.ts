@@ -115,6 +115,7 @@ export type YuiContext = {
 	surfaces: YuiSurfacesApi;
 	/** Keep the kiosk awake while nobody touches it (videos, cutscenes). */
 	wakeLock: YuiWakeLockApi;
+	stats: YuiStatsApi;
 	/** The kiosk's own camera (permission `camera`). */
 	camera: YuiCameraApi;
 	/** Who is playing, saved so the group can pick up later (permission `sessions`). */
@@ -212,9 +213,10 @@ export type YuiNativeSpec = {
 	 * files an older one placed; files the program adds there are kept.
 	 */
 	archives?: YuiNativeArchive[];
-	/** Optional Windows Lossless Scaling runtime asset, with profiles configured on the kiosk. */
+	/** Optional Windows Lossless Scaling runtime asset; Yui manages a temporary AutoScale profile in Settings.xml. */
 	losslessScaling?: string;
 	losslessScalingSetup?: boolean;
+	losslessScalingProfile?: YuiLosslessScalingProfile;
 	/** At most 2. Needs the `surfaces` permission. */
 	surfaces?: YuiNativeSurface[];
 	/**
@@ -223,6 +225,17 @@ export type YuiNativeSpec = {
 	 * above and below it. Without it the program keeps its own window.
 	 */
 	window?: YuiNativeWindow;
+};
+
+export type YuiLosslessScalingProfile = {
+	frameGeneration?: "LSFG3" | "LSFG2" | "Off";
+	multiplier?: number;
+	performanceMode?: boolean;
+	flowScale?: number;
+	scalingType?: "Off" | "LS1" | "FSR" | "NIS" | "SGSR" | "BicubicCAS" | "Anime4K" | "XBR" | "SharpBilinear" | "Integer" | "Nearest";
+	captureApi?: "WGC" | "DXGI";
+	autoScaleDelay?: number;
+	drawFps?: boolean;
 };
 
 export type YuiNativeArchive = {
@@ -648,6 +661,13 @@ export type YuiRestoredSeat = {
 	/** Who holds this seat now, or null when they did not come back (yet). */
 	player: YuiPlayer | null;
 	playerId: string | null;
+};
+
+export type YuiStatsApi = {
+	/** Turn the kiosk's live performance stats HUD on or off. */
+	set(enabled: boolean): Promise<void>;
+	/** Whether the kiosk's live performance stats HUD is currently shown. */
+	get(): Promise<boolean>;
 };
 
 export type YuiRestoredSession = {

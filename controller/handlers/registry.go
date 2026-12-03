@@ -13,6 +13,7 @@ import (
 
 	"kiosk/controller/internal/assets"
 	"kiosk/controller/internal/config"
+	"kiosk/controller/internal/metrics"
 	"kiosk/controller/internal/native"
 	"kiosk/controller/internal/pad/apps"
 	"kiosk/controller/internal/pad/router"
@@ -108,6 +109,11 @@ type Registry struct {
 	video   videoState
 	// clipsSt is the replay buffer and facecam handoff (clips.go).
 	clipsSt clipsState
+	// metricsMu guards live performance sampling, HUD toggle state, and active bar app metadata (metrics.go).
+	metricsMu  sync.Mutex
+	metrics    *metrics.Sampler
+	hudStats   bool
+	hudBarsApp *HudBarsApp
 }
 
 // errStoreScopeChanged means the active account store moved to a new epoch
@@ -301,6 +307,12 @@ func (r *Registry) Close() error {
 	r.closeVideo()
 	r.closeNative()
 	r.closeWebApps()
+	r.metricsMu.Lock()
+	if r.metrics != nil {
+		r.metrics.Close()
+		r.metrics = nil
+	}
+	r.metricsMu.Unlock()
 	if r.plugins != nil {
 		r.plugins.Stop()
 	}

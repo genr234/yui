@@ -410,6 +410,7 @@ export default {
           crt: state.settings.crt,
         });
         post({ type: "ports", ports: state.ports });
+        if (game.showPerformance && ctx.stats) ctx.stats.set(true).catch(() => {});
         markPlayed(game);
         saveSession(game, false);
       } catch (error) {
@@ -420,6 +421,7 @@ export default {
     }
 
     function backToLobby() {
+      if (state.current && state.current.showPerformance && ctx.stats) ctx.stats.set(false).catch(() => {});
       if (fetching) {
         const waiter = fetching;
         fetching = null;
@@ -1068,6 +1070,7 @@ function selectGames(assets) {
 			state, available: state === "ready",
 			progress: state === "ready" ? 1 : size > 0 ? Math.min(1, (Number(asset.bytes_done) || 0) / size) : 0,
 			error: typeof asset.error === "string" ? asset.error : "",
+			...(meta.show_performance === true ? { showPerformance: true } : {}),
 		});
 	}
 	games.sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));

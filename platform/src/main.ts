@@ -3,6 +3,7 @@
 import { configureAvatars, dataUrlBlob } from "../../avatar/src";
 import avatarAtlas from "../../avatar/src/atlas.png";
 import App from "./App.svelte";
+import StandaloneBar from "./components/bars/StandaloneBar.svelte";
 import { platformAssetUrl } from "./assets";
 import { watchForCSPBlocks } from "./csp";
 import { loadPlatformFonts } from "./fonts";
@@ -57,6 +58,7 @@ declare global {
 		__YUI_PLATFORM_HTTP?: string;
 		__YUI_PLATFORM_HTTP_TOKEN?: string;
 		__YUI_PLATFORM_DEV_SERVER?: string;
+		__YUI_BAR_MODE?: "top" | "bottom";
 	}
 }
 
@@ -103,7 +105,11 @@ function mount() {
 	void loadPlatformFonts();
 	const atlasData = dataUrlBlob(avatarAtlas);
 	configureAvatars(atlasData ? { atlasData } : { atlasUrl: platformAssetUrl(avatarAtlas) });
-	const app = new App({ target });
+	const barMode = window.__YUI_BAR_MODE;
+	const app =
+		barMode === "top" || barMode === "bottom"
+			? new StandaloneBar({ target, props: { bar: barMode } })
+			: new App({ target });
 	window.__YUI_APP__ = {
 		destroy: () => {
 			app.$destroy();

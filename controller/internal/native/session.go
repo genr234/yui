@@ -97,9 +97,12 @@ type Spec struct {
 	// under the data directory before launch, such as add-ons the program
 	// loads from a folder. At most 4.
 	Archives []ArchiveSpec
-	// LosslessScaling is an optional Windows runtime. Its local profiles control presentation.
-	LosslessScaling      string
-	LosslessScalingSetup bool // start the helper with its settings window visible
+	// LosslessScaling is an optional Windows runtime. When LosslessScalingSetup is
+	// false, Yui manages a temporary "Yui" AutoScale profile in Settings.xml from
+	// LosslessScalingProfile and removes it on exit.
+	LosslessScaling        string
+	LosslessScalingSetup   bool // start the helper with its settings window visible
+	LosslessScalingProfile *LosslessScalingProfile
 	// Surfaces are program windows the platform may show on a phone. At most 2.
 	Surfaces []SurfaceSpec
 }
@@ -160,6 +163,9 @@ type Config struct {
 	Focus       Focuser
 	// Placer applies Spec.Window. Default: none (SystemPlacer on a kiosk).
 	Placer Placer
+	// Borders hosts floating topmost Yui letterbox bars when a fullscreen
+	// scaler (Lossless Scaling) covers the main kiosk browser window.
+	Borders BorderHost
 	// OnWindow receives a WindowEvent when a placement is applied or changes,
 	// and one with a nil Rect when every session ends.
 	OnWindow func(WindowEvent)
@@ -203,15 +209,20 @@ type Manager struct {
 }
 
 type session struct {
-	info          Info
-	cmd           *exec.Cmd
-	scaler        *exec.Cmd
-	scalerDone    chan struct{}
-	stopRequested bool
-	done          chan struct{}
-	focusStop     chan struct{}
-	focus         FocusToken
-	skip          []*regexp.Regexp // surface window titles focus must not pick
+	info              Info
+	cmd               *exec.Cmd
+	scaler            *exec.Cmd
+	scalerPID         int
+	scalerDone        chan struct{}
+	scalerLogFile     *os.File
+	scalerProfilePath string
+	skipFocusHold     bool
+	borders           BorderSession
+	stopRequested     bool
+	done              chan struct{}
+	focusStop         chan struct{}
+	focus             FocusToken
+	skip              []*regexp.Regexp // surface window titles focus must not pick
 	// hold keeps the game in front (FocusKeeper); guarded by Manager.focusMu.
 	holdRelease chan struct{}
 	holdDone    chan struct{}
@@ -231,6 +242,9 @@ func NewManager(cfg Config) *Manager {
 	}
 	if cfg.Placer == nil {
 		cfg.Placer = noPlacer{}
+	}
+	if cfg.Borders == nil {
+		cfg.Borders = noBorderHost{}
 	}
 	if cfg.StopGrace <= 0 {
 		cfg.StopGrace = 10 * time.Second
@@ -284,6 +298,17 @@ func (m *Manager) Status() Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.statusLocked()
+}
+
+// ActiveProcess returns the running native program's PID and app ID, or 0 and
+// "" when no native process is currently active.
+func (m *Manager) ActiveProcess() (int, string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.cur == nil || m.status.State != StateRunning {
+		return 0, ""
+	}
+	return m.cur.info.PID, m.cur.info.AppID
 }
 
 func (m *Manager) statusLocked() Status {
@@ -393,16 +418,37 @@ func (m *Manager) Launch(spec Spec) (Status, error) {
 
 	cmd, logFile, assets, err := m.prepare(spec, pads, s.saves)
 	var scaler *exec.Cmd
+	var scalerLogFile *os.File
+	scalerProfilePath := ""
 	scalerState := ""
 	if err == nil && spec.LosslessScaling != "" {
 		if runtime.GOOS != "windows" {
 			scalerState = "unsupported"
 		} else {
 			var scalerErr error
-			scaler, scalerErr = m.prepareLosslessScaling(spec.LosslessScaling, spec.LosslessScalingSetup)
+			scaler, scalerLogFile, scalerErr = m.prepareLosslessScaling(spec.LosslessScaling, spec.AppID, spec.LosslessScalingSetup)
 			if scalerErr != nil {
 				scalerState = "unavailable"
 				log.Printf("native: Lossless Scaling unavailable: %v", scalerErr)
+			} else {
+				// Close any pre-existing instance before touching Settings.xml or launching,
+				// because Lossless Scaling enforces single-instance and writes Settings.xml on exit.
+				closeExistingLosslessScaling(3 * time.Second)
+				if !spec.LosslessScalingSetup {
+					if settingsPath, pathErr := losslessSettingsPath(); pathErr != nil {
+						log.Printf("native: could not locate Lossless Scaling Settings.xml: %v", pathErr)
+					} else {
+						var prof LosslessScalingProfile
+						if spec.LosslessScalingProfile != nil {
+							prof = *spec.LosslessScalingProfile
+						}
+						if writeErr := writeYuiLosslessProfile(settingsPath, filepath.Base(spec.Executable), prof); writeErr != nil {
+							log.Printf("native: could not write Lossless Scaling profile: %v", writeErr)
+						} else {
+							scalerProfilePath = settingsPath
+						}
+					}
+				}
 			}
 		}
 	}
@@ -415,13 +461,37 @@ func (m *Manager) Launch(spec Spec) (Status, error) {
 		st := m.statusLocked()
 		m.mu.Unlock()
 		closeQuietly(logFile)
+		closeQuietly(scalerLogFile)
+		if scalerProfilePath != "" {
+			_ = clearYuiLosslessProfile(scalerProfilePath)
+		}
 		close(s.done)
 		m.publish()
 		return st, nil
 	}
+	var startedScaler *exec.Cmd
+	var startedScalerDone chan struct{}
 	if err == nil {
 		s.info.Assets = appendUnique(s.info.Assets, assets...)
 		s.focus = m.cfg.Focus.Capture()
+		// Start Lossless Scaling before the emulator in automated mode so it is
+		// listening for AutoScale as soon as the emulator window appears.
+		if scaler != nil && !spec.LosslessScalingSetup {
+			if startErr := scaler.Start(); startErr != nil {
+				scalerState = "start_failed"
+				log.Printf("native: could not start Lossless Scaling: %v", startErr)
+				closeQuietly(scalerLogFile)
+				scalerLogFile = nil
+				if scalerProfilePath != "" {
+					_ = clearYuiLosslessProfile(scalerProfilePath)
+					scalerProfilePath = ""
+				}
+			} else {
+				scalerState = "running"
+				startedScaler = scaler
+				startedScalerDone = make(chan struct{})
+			}
+		}
 		err = cmd.Start()
 	}
 	if err != nil {
@@ -433,36 +503,77 @@ func (m *Manager) Launch(spec Spec) (Status, error) {
 		m.status.EndedAt = m.now()
 		st := m.statusLocked()
 		m.mu.Unlock()
+		if startedScaler != nil {
+			go func() {
+				_ = startedScaler.Wait()
+				close(startedScalerDone)
+			}()
+			stopScalerProcess(startedScaler, startedScalerDone, 3*time.Second)
+		}
 		closeQuietly(logFile)
+		closeQuietly(scalerLogFile)
+		if scalerProfilePath != "" {
+			_ = clearYuiLosslessProfile(scalerProfilePath)
+		}
 		close(s.done)
 		m.publish()
 		return st, public
 	}
 	s.cmd = cmd
-	if scaler != nil {
-		if err := scaler.Start(); err != nil {
+	if scaler != nil && spec.LosslessScalingSetup {
+		if startErr := scaler.Start(); startErr != nil {
 			scalerState = "start_failed"
-			log.Printf("native: could not start Lossless Scaling: %v", err)
+			log.Printf("native: could not start Lossless Scaling: %v", startErr)
+			closeQuietly(scalerLogFile)
+			scalerLogFile = nil
 		} else {
 			scalerState = "running"
-			s.scaler = scaler
-			done := make(chan struct{})
-			s.scalerDone = done
-			go func() {
-				_ = scaler.Wait()
-				m.mu.Lock()
-				report := m.cur == s && m.status.State == StateRunning && m.status.LosslessScaling == "running"
-				if report {
-					m.status.LosslessScaling = "exited"
-				}
-				m.mu.Unlock()
-				close(done)
-				if report {
-					m.publish()
-				}
-			}()
+			startedScaler = scaler
+			startedScalerDone = make(chan struct{})
 		}
 	}
+	if startedScaler != nil {
+		s.scaler = startedScaler
+		s.scalerPID = startedScaler.Process.Pid
+		s.scalerDone = startedScalerDone
+		s.scalerLogFile = scalerLogFile
+		s.scalerProfilePath = scalerProfilePath
+		if !spec.LosslessScalingSetup && spec.Window != nil {
+			s.borders = m.cfg.Borders.Start(s.scalerPID)
+			if m.overlay {
+				s.borders.SetVisible(false)
+			}
+		}
+		go func(sc *exec.Cmd, done chan struct{}) {
+			_ = sc.Wait()
+			m.mu.Lock()
+			report := m.cur == s && m.status.State == StateRunning && m.status.LosslessScaling == "running"
+			if report {
+				m.status.LosslessScaling = "exited"
+			}
+			borders := s.borders
+			if report {
+				s.borders = nil
+			}
+			m.mu.Unlock()
+			close(done)
+			if report {
+				if borders != nil {
+					borders.Close()
+				}
+				m.publish()
+			}
+		}(startedScaler, startedScalerDone)
+		if !spec.LosslessScalingSetup {
+			go minimizeScalerQuietly(s.scalerPID, s.focusStop)
+		}
+	} else {
+		closeQuietly(scalerLogFile)
+		if scalerProfilePath != "" {
+			_ = clearYuiLosslessProfile(scalerProfilePath)
+		}
+	}
+	s.skipFocusHold = spec.LosslessScaling != "" && spec.LosslessScalingSetup
 	s.logFile = logFile
 	s.info.PID = cmd.Process.Pid
 	m.status.State = StateRunning
@@ -495,6 +606,12 @@ func (m *Manager) Launch(spec Spec) (Status, error) {
 				return
 			}
 			s.windowScreen = screen
+			m.mu.Lock()
+			borders := s.borders
+			m.mu.Unlock()
+			if borders != nil {
+				borders.Update(r, screen)
+			}
 			m.emitWindow(WindowEvent{AppID: info.AppID, Rect: &r, Screen: screen})
 		})
 	}
@@ -516,10 +633,20 @@ func (m *Manager) watch(s *session, info Info) {
 	if m.status.LosslessScaling == "running" {
 		m.status.LosslessScaling = "stopped"
 	}
+	borders := s.borders
+	s.borders = nil
 	m.mu.Unlock()
+	if borders != nil {
+		borders.Close()
+	}
 	if s.scaler != nil {
-		_ = s.scaler.Process.Kill()
-		<-s.scalerDone
+		stopScalerProcess(s.scaler, s.scalerDone, 3*time.Second)
+	}
+	closeQuietly(s.scalerLogFile)
+	if s.scalerProfilePath != "" {
+		if err := clearYuiLosslessProfile(s.scalerProfilePath); err != nil {
+			log.Printf("native: could not remove Lossless Scaling profile: %v", err)
+		}
 	}
 	m.focusMu.Lock()
 	m.releaseHold(s)
@@ -637,30 +764,43 @@ func (m *Manager) Close() {
 	m.waitSaves(15 * time.Second)
 }
 
-func (m *Manager) prepareLosslessScaling(id string, setup bool) (*exec.Cmd, error) {
+func (m *Manager) prepareLosslessScaling(id, appID string, setup bool) (*exec.Cmd, *os.File, error) {
 	asset, ok := m.cfg.Assets.Asset(id)
 	if !ok {
-		return nil, ErrAssetNotReady
+		return nil, nil, ErrAssetNotReady
 	}
 	name, _ := runtimeNameVersion(asset)
 	if name != "lossless-scaling" {
-		return nil, errors.New("expected a lossless-scaling runtime")
+		return nil, nil, errors.New("expected a lossless-scaling runtime")
 	}
 	dir, err := m.runtimes.Dir(asset)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	for _, required := range []string{"LosslessScaling.exe", "Lossless.dll"} {
+		p := filepath.Join(dir, required)
+		if info, err := os.Stat(p); err != nil || !info.Mode().IsRegular() {
+			return nil, nil, fmt.Errorf("%s is not at the archive root", required)
+		}
 	}
 	exe := filepath.Join(dir, "LosslessScaling.exe")
-	if info, err := os.Stat(exe); err != nil || !info.Mode().IsRegular() {
-		return nil, errors.New("LosslessScaling.exe is not at the archive root")
-	}
 	var args []string
 	if !setup {
 		args = []string{"-StartMinimized"}
 	}
 	cmd := m.cfg.Command(exe, args)
 	cmd.Dir = dir
-	return cmd, nil
+	var logFile *os.File
+	if m.cfg.LogDir != "" && appID != "" {
+		if err := os.MkdirAll(m.cfg.LogDir, 0o755); err == nil {
+			if f, err := os.OpenFile(filepath.Join(m.cfg.LogDir, appID+"-lossless-scaling.log"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644); err == nil {
+				logFile = f
+				cmd.Stdout = f
+				cmd.Stderr = f
+			}
+		}
+	}
+	return cmd, logFile, nil
 }
 
 func (m *Manager) prepare(spec Spec, pads VirtualPadResolver, saves *saveTarget) (*exec.Cmd, *os.File, []string, error) {
@@ -826,6 +966,9 @@ func normalizeSpec(spec *Spec) error {
 	}
 	if spec.LosslessScaling != "" && !assetIDPattern.MatchString(spec.LosslessScaling) {
 		return userErrorf("lossless_scaling must be a runtime asset id")
+	}
+	if err := normalizeLosslessProfile(spec.LosslessScalingProfile); err != nil {
+		return err
 	}
 	if rel, err := safeRelPath(spec.Executable); err != nil || rel == "" {
 		return userErrorf("executable must be a relative path inside the runtime")

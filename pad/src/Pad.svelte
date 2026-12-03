@@ -114,6 +114,7 @@
   // True while an app or native game owns the phones (kiosk `system` `playing`).
   let playing = false
   let homeOpen = false
+  let showStats = false
   // This player's ticket once the kiosk saved the game (cable `ticket`), and its sheet.
   let ticket: PadTicket | null = null
   let ticketOpen = false
@@ -293,6 +294,7 @@
       case 'system':
         if (msg.action === 'sensitive') sensitive = msg.value === true
         else if (msg.action === 'playing') playing = msg.value === true
+        else if (msg.action === 'stats') showStats = msg.value === true
         else if (msg.action === 'resume') homeOpen = false
         else if (msg.action === 'home') homeOpen = true
         else if (msg.action === 'volume' && typeof msg.value === 'number') {
@@ -925,6 +927,11 @@
       onResume={resume}
       onQuit={quit}
       {playing}
+      {showStats}
+      onStats={(on) => {
+        showStats = on
+        send({ t: 'system', action: 'stats', value: on })
+      }}
       onVolume={changeVolume}
       motion={$motionView.status === 'off' ? null : $motionView}
       onRecenter={recenterFromMenu}

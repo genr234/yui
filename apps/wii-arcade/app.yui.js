@@ -163,14 +163,16 @@ export default {
         }
         systemPadAddress = (await ctx.virtualPads.systemPad()).address;
         if (mine !== attempt) return;
+        const patchReady = !game.patchId || state.readyPatchIds.includes(game.patchId) || game.hasDiscoveredPatches;
         const spec = dolphinSpec({
           runtime: state.runtime.id,
           gameAsset: game.id,
           gameId: game.gameId,
-          patchIni: state.readyPatchIds.includes(game.patchId) ? game.patchIni : undefined,
+          patchIni: patchReady ? game.patchIni : undefined,
           spatialUpscaling: game.spatialUpscaling,
           losslessScaling: game.losslessScaling,
           losslessScalingSetup: game.losslessScalingSetup,
+          losslessScalingProfile: game.losslessScalingProfile,
           showPerformance: game.showPerformance,
           stateFor: saved ? game.gameId : undefined,
           pads: padAddresses,
@@ -187,6 +189,7 @@ export default {
         if (status.state === "exited") throw new Error("The emulator closed right away.");
         if (status.session_id) nativeSession = status.session_id;
         state.scalerStatus ||= status.lossless_scaling || "";
+        if (game.showPerformance && ctx.stats) ctx.stats.set(true).catch(() => {});
         if (state.phase !== "starting") return; // a status event already moved on
         state.phase = "playing";
         markPlayed(game, Boolean(state.history[game.id] && state.history[game.id].saved));
@@ -236,6 +239,7 @@ export default {
       if (state.phase === "lobby") return;
       attempt++;
       nativeSession = null;
+      if (state.current && state.current.showPerformance && ctx.stats) ctx.stats.set(false).catch(() => {});
       await resetPlayers();
       state.phase = "lobby";
       state.current = null;
@@ -913,12 +917,33 @@ const DOLPHIN_SAVES = [`${DOLPHIN_USER_DIR}/Wii/title`, `${DOLPHIN_USER_DIR}/GC`
 function dolphinArgs(options) {
 	const args = ["-u", `{{dataDir}}/${DOLPHIN_USER_DIR}`, "-b"];
 	if (options.spatialUpscaling) args.push("-C", "GFX.Enhancements.OutputResampling=5");
-	if (options.showPerformance) args.push("-C", "GFX.Settings.ShowFPS=True");
+	if (options.showPerformance) {
+		args.push(
+			"-C", "GFX.Settings.ShowFPS=True",
+			"-C", "GFX.Settings.ShowFTimes=True",
+			"-C", "GFX.Settings.ShowSpeed=True",
+			"-C", "GFX.Settings.ShowVPS=True",
+		);
+	}
 	if (options.stateFor) {
 		args.push("-s", `{{dataDir}}/${DOLPHIN_USER_DIR}/StateSaves/${options.stateFor}.s01`);
 	}
 	args.push("-e", `{{asset:${options.gameAsset}}}`);
 	return args;
+}
+
+function normalizeLosslessProfile(raw) {
+	if (!raw || typeof raw !== "object") return undefined;
+	const profile = {};
+	if (typeof raw.frame_generation === "string" && raw.frame_generation) profile.frameGeneration = raw.frame_generation;
+	if (typeof raw.multiplier === "number") profile.multiplier = raw.multiplier;
+	if (typeof raw.performance_mode === "boolean") profile.performanceMode = raw.performance_mode;
+	if (typeof raw.flow_scale === "number") profile.flowScale = raw.flow_scale;
+	if (typeof raw.scaling_type === "string" && raw.scaling_type) profile.scalingType = raw.scaling_type;
+	if (typeof raw.capture_api === "string" && raw.capture_api) profile.captureApi = raw.capture_api;
+	if (typeof raw.auto_scale_delay === "number") profile.autoScaleDelay = raw.auto_scale_delay;
+	if (typeof raw.draw_fps === "boolean") profile.drawFps = raw.draw_fps;
+	return Object.keys(profile).length ? profile : undefined;
 }
 
 /**
@@ -932,7 +957,13 @@ function dolphinSpec(options) {
 		runtime: String(options.runtime),
 		executable: DOLPHIN_EXECUTABLE,
 		args: dolphinArgs(options),
-		...(options.losslessScaling ? { losslessScaling: options.losslessScaling, ...(options.losslessScalingSetup ? { losslessScalingSetup: true } : {}) } : {}),
+		...(options.losslessScaling
+			? {
+					losslessScaling: options.losslessScaling,
+					...(options.losslessScalingSetup ? { losslessScalingSetup: true } : {}),
+					...(options.losslessScalingProfile ? { losslessScalingProfile: options.losslessScalingProfile } : {}),
+				}
+			: {}),
 		files: dolphinFiles(options),
 		virtualPads: [0, 1, 2, 3],
 		audio: "speaker",
@@ -974,6 +1005,9 @@ function selectGames(assets) {
 			continue;
 		}
 		const cover = typeof meta.cover_url === "string" && /^https:\/\//.test(meta.cover_url) ? meta.cover_url : "";
+		const losslessScalingProfile = normalizeLosslessProfile(meta.lossless_scaling_profile);
+		const hasDiscoveredPatches = Array.isArray(meta.dolphin_patches) && meta.dolphin_patches.length > 0;
+		const patchIni = typeof meta.dolphin_patch_ini === "string" && meta.dolphin_patch_ini.trim() ? meta.dolphin_patch_ini : "";
 		games.push({
 			id: String(asset.id),
 			title: String(asset.title || meta.disc_title || "Untitled game"),
@@ -985,7 +1019,10 @@ function selectGames(assets) {
 			...(meta.show_performance === true ? { showPerformance: true } : {}),
 			...(meta.lossless_scaling_setup === true ? { losslessScalingSetup: true } : {}),
 			...(typeof meta.lossless_scaling === "string" ? { losslessScaling: meta.lossless_scaling } : {}),
-			...(typeof meta.dolphin_patch_ini === "string" && typeof meta.dolphin_patch_id === "string" ? { patchIni: meta.dolphin_patch_ini, patchId: meta.dolphin_patch_id } : {}),
+			...(losslessScalingProfile ? { losslessScalingProfile } : {}),
+			...(patchIni ? { patchIni } : {}),
+			...(typeof meta.dolphin_patch_id === "string" ? { patchId: meta.dolphin_patch_id } : {}),
+			...(hasDiscoveredPatches ? { hasDiscoveredPatches: true } : {}),
 		});
 	}
 	games.sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));

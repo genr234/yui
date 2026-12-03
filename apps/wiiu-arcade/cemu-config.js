@@ -286,7 +286,9 @@ function cemuSettings(options = {}) {
 		// 1 is Vulkan (GraphicAPI::kVulkan).
 		["Graphic", [["api", "1"], ["VSync", "1"], ["AsyncCompile", "true"],
 			...(options.spatialUpscaling ? [["UpscaleFilter", "1"]] : []), // Cemu v2.6: 1 = Bicubic
-			...(options.showPerformance ? [["Overlay", [["Position", "1"], ["FPS", "true"]]]] : [])]], // top left
+			...(options.showPerformance
+				? [["Overlay", [["Position", "1"], ["FPS", "true"], ["CPUUsage", "true"], ["RAMUsage", "true"], ["VRAMUsage", "true"]]]]
+				: [])]], // top left
 		...(packs.length ? [["GraphicPack", packs.map(({ path, presets }) => [
 			"Entry",
 			Object.entries(presets).map(([category, preset]) => ["Preset", [
@@ -358,6 +360,20 @@ function cemuFiles(options = {}) {
 // Game saves (MLC user saves), relative to {{dataDir}}.
 const CEMU_SAVES = [`${CEMU_PORTABLE_DIR}/mlc01/usr/save`];
 
+function normalizeLosslessProfile(raw) {
+	if (!raw || typeof raw !== "object") return undefined;
+	const profile = {};
+	if (typeof raw.frame_generation === "string" && raw.frame_generation) profile.frameGeneration = raw.frame_generation;
+	if (typeof raw.multiplier === "number") profile.multiplier = raw.multiplier;
+	if (typeof raw.performance_mode === "boolean") profile.performanceMode = raw.performance_mode;
+	if (typeof raw.flow_scale === "number") profile.flowScale = raw.flow_scale;
+	if (typeof raw.scaling_type === "string" && raw.scaling_type) profile.scalingType = raw.scaling_type;
+	if (typeof raw.capture_api === "string" && raw.capture_api) profile.captureApi = raw.capture_api;
+	if (typeof raw.auto_scale_delay === "number") profile.autoScaleDelay = raw.auto_scale_delay;
+	if (typeof raw.draw_fps === "boolean") profile.drawFps = raw.draw_fps;
+	return Object.keys(profile).length ? profile : undefined;
+}
+
 /** The whole ctx.native.launch spec. */
 function cemuSpec(options) {
 	if (!options.runtime) throw new Error("a runtime asset id is required");
@@ -374,7 +390,14 @@ function cemuSpec(options) {
 		executable: CEMU_EXECUTABLE,
 		// -g game (a WUA path), -f fullscreen (LaunchSettings.cpp).
 		args: ["-g", `{{asset:${options.gameAsset}}}`, ...(options.losslessScaling ? [] : ["-f"])],
-		...(options.losslessScaling ? { losslessScaling: options.losslessScaling, ...(options.losslessScalingSetup ? { losslessScalingSetup: true } : {}), window: { aspect: "16:9", align: "center" } } : {}),
+		...(options.losslessScaling
+			? {
+					losslessScaling: options.losslessScaling,
+					...(options.losslessScalingSetup ? { losslessScalingSetup: true } : {}),
+					...(options.losslessScalingProfile ? { losslessScalingProfile: options.losslessScalingProfile } : {}),
+					window: { aspect: "16:9", align: "center" },
+				}
+			: {}),
 		files: cemuFiles({ ...options, graphicPacks }),
 		archives: [archive],
 		virtualPads: [0, 1, 2, 3],
@@ -419,6 +442,7 @@ function selectGames(assets) {
 			continue;
 		}
 		const cover = typeof meta.cover_url === "string" && /^https:\/\//.test(meta.cover_url) ? meta.cover_url : "";
+		const losslessScalingProfile = normalizeLosslessProfile(meta.lossless_scaling_profile);
 		games.push({
 			id: String(asset.id),
 			title: String(asset.title || meta.title || "Untitled game"),
@@ -429,6 +453,7 @@ function selectGames(assets) {
 			...(meta.show_performance === true ? { showPerformance: true } : {}),
 			...(meta.lossless_scaling_setup === true ? { losslessScalingSetup: true } : {}),
 			...(typeof meta.lossless_scaling === "string" ? { losslessScaling: meta.lossless_scaling } : {}),
+			...(losslessScalingProfile ? { losslessScalingProfile } : {}),
 			...(Array.isArray(meta.graphic_packs) && meta.graphic_packs.length && typeof meta.graphic_packs_asset === "string"
 				? { graphicPacks: meta.graphic_packs, graphicPacksAsset: meta.graphic_packs_asset } : {}),
 		});

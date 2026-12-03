@@ -71,6 +71,7 @@ func (r *Runtime) serveHTTP(ctx context.Context) {
 		http.ServeFile(w, req, diagnosticsPath(r.cfg.StatusPath))
 	})
 	mux.Handle("/assets/", platformAssets(r.staticFS))
+	mux.HandleFunc("/bars", r.handleBars)
 	mux.HandleFunc("/embed-proxy/", r.handleEmbedProxy)
 
 	server := &http.Server{Addr: r.cfg.PlatformHTTPAddr, Handler: mux}

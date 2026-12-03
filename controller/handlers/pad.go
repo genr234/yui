@@ -523,6 +523,9 @@ func (r *Registry) padHub() *router.Router {
 		// A native game's window covers the kiosk's page; while phones scan
 		// its code or aim at its targets, the page goes on top.
 		Calibrating: func(on bool) { r.Native().ShowOverlay(on) },
+		Stats: func(playerID string, enabled bool) {
+			r.SetHudStats(enabled, playerID)
+		},
 		ProfileReply: func(playerID string, reply protocol.ProfileReply) {
 			r.profileReplied(playerID, reply)
 		},
@@ -538,6 +541,7 @@ func (r *Registry) padHub() *router.Router {
 	r.padRouter = hub
 	hub.SetSensitive(r.padSensitive)
 	r.padMu.Unlock()
+	hub.SetStats(r.HudStats())
 	return hub
 }
 

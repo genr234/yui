@@ -102,9 +102,9 @@ class ProcessAssetJob < ApplicationJob
 
   def validate_lossless_scaling(path)
     valid = path.extname.casecmp?(".zip") && Zip::File.open(path) do |zip|
-      zip.find_entry("LosslessScaling.exe")&.file?
+      zip.find_entry("LosslessScaling.exe")&.file? && zip.find_entry("Lossless.dll")&.file?
     end
-    raise "Upload a ZIP with LosslessScaling.exe at the archive root" unless valid
+    raise "Upload a ZIP with LosslessScaling.exe and Lossless.dll at the archive root" unless valid
   rescue Zip::Error
     raise "Upload a valid Lossless Scaling ZIP"
   end

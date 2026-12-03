@@ -6,7 +6,9 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"kiosk/controller/internal/assets"
@@ -48,6 +50,11 @@ func (r *Registry) Native() *native.Manager {
 		VirtualPads: r.dsuResolver(),
 		Focus:       native.SystemFocus{FallbackPID: r.focusFallbackPID},
 		Placer:      native.SystemPlacer{},
+		Borders: native.SystemBorderHost{
+			ChromePath: r.borderChromePath,
+			BarURL:     r.borderBarURL,
+			ProfileDir: filepath.Join(root, "bars-chrome"),
+		},
 		OnWindow: func(ev native.WindowEvent) {
 			r.nativeWin.set(ev)
 			r.Emit("native.window", ev)
@@ -100,6 +107,38 @@ func (r *Registry) focusFallbackPID() int {
 	return pid
 }
 
+func (r *Registry) borderChromePath() string {
+	cfg := r.snapshotConfig()
+	if strings.TrimSpace(cfg.ChromePath) != "" {
+		return cfg.ChromePath
+	}
+	if raw, err := readJSONFile(cfg.StatusPath); err == nil {
+		if m, ok := raw.(map[string]any); ok {
+			if p, ok := m["chrome_path"].(string); ok {
+				return strings.TrimSpace(p)
+			}
+		}
+	}
+	return ""
+}
+
+func (r *Registry) borderBarURL(pos string) string {
+	cfg := r.snapshotConfig()
+	addr := strings.TrimSpace(cfg.PlatformHTTPAddr)
+	if addr == "" {
+		return ""
+	}
+	if strings.HasPrefix(addr, ":") {
+		addr = "127.0.0.1" + addr
+	}
+	q := url.Values{}
+	q.Set("pos", pos)
+	if cfg.PlatformBridgeToken != "" {
+		q.Set("token", cfg.PlatformBridgeToken)
+	}
+	return "http://" + addr + "/bars?" + q.Encode()
+}
+
 // registryAssets adapts the asset syncer to native.AssetSource.
 type registryAssets struct{ r *Registry }
 
@@ -123,20 +162,21 @@ func (a registryAssets) Asset(id string) (native.AssetInfo, bool) {
 }
 
 type nativeLaunchParams struct {
-	AppID                string               `json:"app_id"`
-	Runtime              string               `json:"runtime"`
-	Executable           string               `json:"executable"`
-	Args                 []string             `json:"args"`
-	Files                []native.ConfigFile  `json:"files"`
-	VirtualPads          []int                `json:"virtual_pads"`
-	Audio                string               `json:"audio"`
-	Saves                []string             `json:"saves"`
-	Window               *native.WindowSpec   `json:"window"`
-	Install              string               `json:"install"`
-	Archives             []native.ArchiveSpec `json:"archives"`
-	LosslessScaling      string               `json:"lossless_scaling"`
-	LosslessScalingSetup bool                 `json:"lossless_scaling_setup"`
-	Surfaces             []nativeSurfaceParam `json:"surfaces"`
+	AppID                  string                         `json:"app_id"`
+	Runtime                string                         `json:"runtime"`
+	Executable             string                         `json:"executable"`
+	Args                   []string                       `json:"args"`
+	Files                  []native.ConfigFile            `json:"files"`
+	VirtualPads            []int                          `json:"virtual_pads"`
+	Audio                  string                         `json:"audio"`
+	Saves                  []string                       `json:"saves"`
+	Window                 *native.WindowSpec             `json:"window"`
+	Install                string                         `json:"install"`
+	Archives               []native.ArchiveSpec           `json:"archives"`
+	LosslessScaling        string                         `json:"lossless_scaling"`
+	LosslessScalingSetup   bool                           `json:"lossless_scaling_setup"`
+	LosslessScalingProfile *native.LosslessScalingProfile `json:"lossless_scaling_profile,omitempty"`
+	Surfaces               []nativeSurfaceParam           `json:"surfaces"`
 }
 
 // nativeSurfaceParam is one entry of native.launch `surfaces` (contract C3).
@@ -172,21 +212,22 @@ func (NativeLaunchCommand) Handle(r *Registry, params json.RawMessage) (any, err
 	}
 	scope := r.snapshotConfig().ActiveAccountID
 	st, err := r.Native().Launch(native.Spec{
-		AppID:                p.AppID,
-		Scope:                nativeScope(scope),
-		Runtime:              p.Runtime,
-		Executable:           p.Executable,
-		Args:                 p.Args,
-		Files:                p.Files,
-		VirtualPads:          p.VirtualPads,
-		Audio:                p.Audio,
-		Saves:                p.Saves,
-		Window:               p.Window,
-		Install:              p.Install,
-		Archives:             p.Archives,
-		LosslessScaling:      p.LosslessScaling,
-		LosslessScalingSetup: p.LosslessScalingSetup,
-		Surfaces:             surfaces,
+		AppID:                  p.AppID,
+		Scope:                  nativeScope(scope),
+		Runtime:                p.Runtime,
+		Executable:             p.Executable,
+		Args:                   p.Args,
+		Files:                  p.Files,
+		VirtualPads:            p.VirtualPads,
+		Audio:                  p.Audio,
+		Saves:                  p.Saves,
+		Window:                 p.Window,
+		Install:                p.Install,
+		Archives:               p.Archives,
+		LosslessScaling:        p.LosslessScaling,
+		LosslessScalingSetup:   p.LosslessScalingSetup,
+		LosslessScalingProfile: p.LosslessScalingProfile,
+		Surfaces:               surfaces,
 	})
 	if err != nil {
 		return nil, err

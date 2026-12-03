@@ -318,6 +318,11 @@ class DemoBridge {
 			],
 			"native.status": { state: "idle" },
 			"native.window": null,
+			"system.stats": { cpu_percent: 18.4, gpu_percent: 24.0, ram_used_mb: 6144, ram_total_mb: 16384, sampled_at: new Date().toISOString() },
+			"hud.stats.get": { enabled: false },
+			"hud.stats.set": { enabled: Boolean(params.enabled) },
+			"hud.bars.app.get": null,
+			"hud.bars.app.set": params.app ?? null,
 			"storage.get": null,
 			"fs.list": [],
 		};

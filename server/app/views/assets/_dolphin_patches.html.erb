@@ -1,0 +1,79 @@
+<% discovered = DolphinPatch.read_cache(game.game_id) %>
+<% selected_ids = Array(game.metadata["dolphin_patches"]).map(&:to_s) %>
+<% enabled_count = selected_ids.size + (game.metadata["dolphin_patch_id"].present? ? 1 : 0) %>
+<% enhancements, cheats = Array(discovered).partition { |entry| entry["category"] == "enhancement" } %>
+<% game_rev = game.metadata["revision"] %>
+<details class="asset-graphic-packs">
+  <summary>
+    Dolphin patches
+    <% if enabled_count.positive? %>
+      · <%= enabled_count %> enabled
+    <% elsif discovered.nil? %>
+      · Searching…
+    <% elsif discovered.any? %>
+      · <%= discovered.size %> found
+    <% end %>
+  </summary>
+  <div class="asset-graphic-packs__meta">
+    <small>
+      Disc <code><%= game.game_id %></code><% unless game_rev.nil? %> · Rev <%= game_rev %><% end %>.
+      Auto-discovered from Dolphin GameSettings, Dolphin Wiki, and GeckoCodes.
+    </small>
+    <%= button_to "Refresh patches", discover_patches_account_asset_path(account, game), method: :post,
+          class: "button button--ghost button--small",
+          form: { data: { turbo_frame: "_top" } } %>
+  </div>
+  <%= form_with url: graphic_packs_account_asset_path(account, game), method: :patch, data: { turbo_frame: "_top" } do %>
+    <% if discovered.nil? %>
+      <small>Looking up compatible Gecko patches in the background…</small>
+    <% elsif discovered.empty? %>
+      <small>No online Gecko patches were found for <code><%= game.game_id %></code>. You can still upload a custom <code><%= game.game_id %>.ini</code> as a Runtime.</small>
+    <% else %>
+      <% if enhancements.any? %>
+        <fieldset>
+          <legend>Enhancements &amp; patches (<%= enhancements.size %>)</legend>
+          <% enhancements.each do |patch| %>
+            <% rev_mismatch = !patch["revision"].nil? && !game_rev.nil? && patch["revision"].to_i != game_rev.to_i %>
+            <label class="dolphin-patch-option">
+              <%= check_box_tag "discovered_patches[]", patch["id"], selected_ids.include?(patch["id"]), id: nil %>
+              <span>
+                <strong><%= patch["name"] %></strong>
+                <% if patch["author"].present? %><small>by <%= patch["author"] %></small><% end %>
+                <small class="source-badge"><%= DolphinPatch::SOURCE_LABELS.fetch(patch["source"], patch["source"]) %></small>
+                <% unless patch["revision"].nil? %>
+                  <small class="<%= rev_mismatch ? "asset-row__error" : "" %>">Rev <%= patch["revision"] %><%= " (disc is Rev #{game_rev})" if rev_mismatch %></small>
+                <% end %>
+                <% if patch["notes"].present? %><small class="dolphin-patch-option__notes"><%= patch["notes"] %></small><% end %>
+              </span>
+            </label>
+          <% end %>
+        </fieldset>
+      <% end %>
+      <% if cheats.any? %>
+        <details class="dolphin-patch-more">
+          <summary>More Gecko codes (<%= cheats.size %>)</summary>
+          <fieldset>
+            <% cheats.each do |patch| %>
+              <label class="dolphin-patch-option">
+                <%= check_box_tag "discovered_patches[]", patch["id"], selected_ids.include?(patch["id"]), id: nil %>
+                <span>
+                  <strong><%= patch["name"] %></strong>
+                  <% if patch["author"].present? %><small>by <%= patch["author"] %></small><% end %>
+                  <% if patch["notes"].present? %><small class="dolphin-patch-option__notes"><%= patch["notes"] %></small><% end %>
+                </span>
+              </label>
+            <% end %>
+          </fieldset>
+        </details>
+      <% end %>
+    <% end %>
+    <label class="field">
+      <span>Custom uploaded GameINI (optional)</span>
+      <%= select_tag :patch_id, options_from_collection_for_select(patches, :id, :title, game.metadata["dolphin_patch_id"]), include_blank: "None", id: nil %>
+    </label>
+    <% if patches.empty? %>
+      <small>To add your own codes, upload a Gecko GameINI named <code><%= game.game_id %>.ini</code> as a Runtime.</small>
+    <% end %>
+    <%= submit_tag "Save patches", class: "button button--ghost button--small" %>
+  <% end %>
+</details>

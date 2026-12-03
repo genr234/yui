@@ -65,7 +65,8 @@ export type TextOp = "insert" | "backspace" | "enter";
 // "sensitive" is kiosk→pad only: value true while the kiosk shows a sensitive surface (D9).
 // "calibrate" is pad→kiosk only: value is the motion-calibration step that needs the kiosk ("scan" | "aim-center" |
 // "aim-right" | "aim-top"), or "" when the player is on none, so the kiosk draws the scan markers or where to point.
-export type SystemAction = "home" | "resume" | "quit" | "save_state" | "load_state" | "be_speaker" | "volume" | "sensitive" | "playing" | "pokes" | "calibrate";
+// "stats" is bidirectional: value true/false toggles the kiosk's live performance stats HUD.
+export type SystemAction = "home" | "resume" | "quit" | "save_state" | "load_state" | "be_speaker" | "volume" | "sensitive" | "playing" | "pokes" | "calibrate" | "stats";
 
 export interface Hello {
   t: "hello";
@@ -583,7 +584,7 @@ function checkNode(n: unknown, depth = 0): void {
 
 const EVENT_KINDS = ["press", "release", "tap", "change", "submit", "swipe"];
 const TEXT_OPS = ["insert", "backspace", "enter"];
-const SYSTEM_ACTIONS = ["home", "resume", "quit", "save_state", "load_state", "be_speaker", "volume", "sensitive", "playing", "pokes", "calibrate"];
+const SYSTEM_ACTIONS = ["home", "resume", "quit", "save_state", "load_state", "be_speaker", "volume", "sensitive", "playing", "pokes", "calibrate", "stats"];
 
 /** Parse and validate a control-channel JSON frame. Throws on invalid input. */
 export function parseControl(json: string): ControlMessage {

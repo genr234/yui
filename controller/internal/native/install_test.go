@@ -239,20 +239,33 @@ func TestLaunchPlacesArchivesInsidePrivateInstall(t *testing.T) {
 func TestPrepareLosslessScaling(t *testing.T) {
 	rig := newRig(t, "wait")
 	assets := rig.mgr.cfg.Assets.(fakeAssets)
+	badPath := filepath.Join(rig.root, "scaler-missing-dll.zip")
+	writeZip(t, badPath, []fixtureEntry{{name: "LosslessScaling.exe", body: "fake"}})
+	assets["scaler-bad"] = AssetInfo{ID: "scaler-bad", Kind: AssetKindRuntime, Path: badPath, Metadata: []byte(`{"runtime":"lossless-scaling","version":"1"}`)}
+	if _, _, err := rig.mgr.prepareLosslessScaling("scaler-bad", "dev.example.arcade", false); err == nil {
+		t.Fatal("accepted a Lossless Scaling archive missing Lossless.dll")
+	}
+
 	path := filepath.Join(rig.root, "scaler.zip")
-	writeZip(t, path, []fixtureEntry{{name: "LosslessScaling.exe", body: "fake"}})
-	assets["scaler"] = AssetInfo{ID: "scaler", Kind: AssetKindRuntime, Path: path, Metadata: []byte(`{"runtime":"lossless-scaling","version":"1"}`)}
-	if _, err := rig.mgr.prepareLosslessScaling("rt1", false); err == nil {
+	writeZip(t, path, []fixtureEntry{
+		{name: "LosslessScaling.exe", body: "fake"},
+		{name: "Lossless.dll", body: "fake-dll"},
+	})
+	assets["scaler"] = AssetInfo{ID: "scaler", Kind: AssetKindRuntime, Path: path, Metadata: []byte(`{"runtime":"lossless-scaling","version":"2"}`)}
+	if _, _, err := rig.mgr.prepareLosslessScaling("rt1", "dev.example.arcade", false); err == nil {
 		t.Fatal("accepted the emulator as the scaler")
 	}
-	cmd, err := rig.mgr.prepareLosslessScaling("scaler", false)
+	cmd, logFile, err := rig.mgr.prepareLosslessScaling("scaler", "dev.example.arcade", false)
 	if err != nil {
 		t.Fatal(err)
 	}
+	closeQuietly(logFile)
 	if rig.rec.exe != filepath.Join(cmd.Dir, "LosslessScaling.exe") || strings.Join(rig.rec.args, " ") != "-StartMinimized" {
 		t.Fatalf("command = %q %q in %q", rig.rec.exe, rig.rec.args, cmd.Dir)
 	}
-	if _, err := rig.mgr.prepareLosslessScaling("scaler", true); err != nil || len(rig.rec.args) != 0 {
+	_, setupLog, err := rig.mgr.prepareLosslessScaling("scaler", "dev.example.arcade", true)
+	closeQuietly(setupLog)
+	if err != nil || len(rig.rec.args) != 0 {
 		t.Fatalf("setup must open without -StartMinimized: %q, %v", rig.rec.args, err)
 	}
 }

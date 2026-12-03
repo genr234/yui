@@ -16,7 +16,7 @@ import { yuiControllersRuntime } from "./controllers-runtime";
 import { profileCalls, profilesHostFor } from "./profiles";
 import { yuiProfilesRuntime } from "./profiles-runtime";
 
-export const sandboxApis = ["native", "library", "assets", "controllers", "virtualPads", "surfaces", "profiles", "web", "embeds", "saves", "wakeLock", "camera", "sessions"] as const;
+export const sandboxApis = ["native", "library", "assets", "controllers", "virtualPads", "surfaces", "profiles", "web", "embeds", "saves", "wakeLock", "camera", "sessions", "stats"] as const;
 export type SandboxApi = (typeof sandboxApis)[number];
 
 /**
@@ -186,6 +186,10 @@ function yuiExtendContext(ctx) {
     snapshot: (options) => rpc("camera", "snapshot", [options == null ? undefined : options]),
     on: (event, handler) => yuiSubscribe("camera", event, handler)
   };
+  ctx.stats = {
+    set: (enabled) => rpc("stats", "set", [Boolean(enabled)]),
+    get: () => rpc("stats", "get")
+  };
   ctx.sessions = {
     save: (session) => rpc("sessions", "save", [session && Array.isArray(session.seats)
       ? { ...session, seats: session.seats.map((seat) => ({ ...seat, player: yuiPlayerId(seat && seat.player) })) }
@@ -341,6 +345,10 @@ export async function handleSandboxApiCall(
 			else throw new Error(`YUI_CAMERA: unknown event ${String(first)}`);
 			return undefined;
 		}
+		case "stats.set":
+			return ctx.stats.set(Boolean(first));
+		case "stats.get":
+			return ctx.stats.get();
 		case "sessions.save":
 			return ctx.sessions.save(first);
 		case "sessions.subscribe": {

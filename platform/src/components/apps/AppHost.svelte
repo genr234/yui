@@ -16,7 +16,8 @@
     controllersHostFor,
     keymapNeedsRegion,
   } from "../../sdk/apps/controllers";
-  import { setBarsApp } from "../../sdk/game-rect";
+  import { bridge } from "../../sdk/bridge";
+  import { setBarsApp, type BarsApp } from "../../sdk/game-rect";
   import { sessionsHostFor, type RestoreView, type SessionsHost } from "../../sdk/apps/sessions";
   import YuiNodeView from "./YuiNodeView.svelte";
   import RestoreScreen from "./RestoreScreen.svelte";
@@ -681,8 +682,22 @@ post({ type: "ready" });
     sendToSandbox({ type: "event", handlerId, args });
   }
 
+  let lastBarsApp: BarsApp | null = null;
+  let lastBarsKey = "";
+  function syncBarsApp(next: BarsApp | null, force = false) {
+    setBarsApp(next);
+    lastBarsApp = next;
+    const key = next ? `${next.id}\0${next.name}\0${String(next.bars)}` : "";
+    if (!force && key === lastBarsKey) return;
+    lastBarsKey = key;
+    void bridge.send("hud.bars.app.set", { app: next }).catch(() => {});
+  }
+  const offBarsBridgeOpen = bridge.onOpen(() => {
+    if (lastBarsApp) syncBarsApp(lastBarsApp, true);
+  });
+
   $: if (devApp) {
-    setBarsApp({ id: devApp.id, name: devApp.name, bars: devApp.app.bars });
+    syncBarsApp({ id: devApp.id, name: devApp.name, bars: devApp.app.bars });
     const nextMountedId = `${devApp.id}:${instanceKey}`;
     if (nextMountedId !== mountedId) {
       mountedId = nextMountedId;
@@ -691,7 +706,8 @@ post({ type: "ready" });
   }
 
   onDestroy(() => {
-    setBarsApp(null);
+    offBarsBridgeOpen();
+    syncBarsApp(null);
     clearLoadTimers();
     window.clearInterval(regionTimer);
     sendToSandbox({ type: "dispose" });

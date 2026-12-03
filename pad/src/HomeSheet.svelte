@@ -19,6 +19,9 @@
   export let onQuit: () => void
   /** Something (an app or a game) is running on the kiosk, so Quit means something. */
   export let playing = false
+  /** Live performance stats HUD on the kiosk (FPS, CPU, GPU, RAM). */
+  export let showStats = false
+  export let onStats: (on: boolean) => void = () => {}
   export let onVolume: (v: number) => void
   /** Set while the game uses motion: its status, for the Motion row. */
   export let motion: MotionView | null = null
@@ -258,6 +261,19 @@
 
       {#if player.slot || seat.outgoing || seat.result}
         <SeatGive {spectators} {seat} secondsLeft={seatSeconds} onOffer={onSeatOffer} onCancel={onSeatCancel} onDismissResult={onSeatDismiss} />
+      {/if}
+
+      {#if playing}
+        <section class="set-section" aria-label="Display">
+          <h3 class="set-title">Display</h3>
+          <div class="set-group">
+            <label class="set-row">
+              <span class="set-badge"><SettingIcon name="stats" /></span>
+              <span class="set-label"><span>Performance stats</span><span class="set-sub">Show FPS, CPU, GPU and RAM on the kiosk</span></span>
+              <input class="set-switch" type="checkbox" role="switch" checked={showStats} on:change={(e) => onStats(e.currentTarget.checked)} />
+            </label>
+          </div>
+        </section>
       {/if}
 
       {#if playing}

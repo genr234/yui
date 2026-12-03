@@ -159,6 +159,7 @@ describe("system sensitive", () => {
   test("kiosk can flag a sensitive surface", () => {
     const m = parseControl('{"t":"system","action":"sensitive","value":true}');
     expect(m).toEqual({ t: "system", action: "sensitive", value: true });
+    expect(parseControl('{"t":"system","action":"stats","value":true}')).toEqual({ t: "system", action: "stats", value: true });
   });
 });
 

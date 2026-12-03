@@ -93,14 +93,19 @@ describe("cemu config golden files", () => {
 
 describe("cemu spec", () => {
 	test("keeps the GamePad surface when using a windowed scaler", () => {
-		const spec = config.cemuSpec({ runtime: "7", gameAsset: "12", spatialUpscaling: true, losslessScaling: "31", losslessScalingSetup: true, showPerformance: true });
+		const profile = { frameGeneration: "LSFG3", multiplier: 2, performanceMode: true, captureApi: "WGC" };
+		const spec = config.cemuSpec({ runtime: "7", gameAsset: "12", spatialUpscaling: true, losslessScaling: "31", losslessScalingSetup: true, losslessScalingProfile: profile, showPerformance: true });
 		expect(spec.losslessScaling).toBe("31");
 		expect(spec.losslessScalingSetup).toBe(true);
+		expect(spec.losslessScalingProfile).toEqual(profile);
 		expect(spec.args).not.toContain("-f");
 		expect(spec.window).toEqual({ aspect: "16:9", align: "center" });
 		expect(spec.surfaces[0].id).toBe("second-screen");
 		expect(spec.files[0].content).toContain("<UpscaleFilter>1</UpscaleFilter>");
 		expect(spec.files[0].content).toMatch(/<Overlay>\s*<Position>1<\/Position>\s*<FPS>true<\/FPS>/);
+		expect(spec.files[0].content).toContain("<CPUUsage>true</CPUUsage>");
+		expect(spec.files[0].content).toContain("<RAMUsage>true</RAMUsage>");
+		expect(spec.files[0].content).toContain("<VRAMUsage>true</VRAMUsage>");
 	});
 
 	test("mounts only selected packs and writes matching Cemu entries", () => {

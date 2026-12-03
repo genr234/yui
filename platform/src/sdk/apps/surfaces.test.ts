@@ -136,9 +136,20 @@ describe("sandbox bridging", () => {
 
 describe("native spec wire format", () => {
 	test("opens the scaler in setup mode only if a runtime was selected", () => {
-		const base = { runtime: "r", executable: "p.exe", losslessScalingSetup: true };
-		expect(nativeSpecToWire("a", { ...base, losslessScaling: "ls" })).toMatchObject({ lossless_scaling: "ls", lossless_scaling_setup: true });
-		expect(nativeSpecToWire("a", base)).not.toHaveProperty("lossless_scaling_setup");
+		const base = {
+			runtime: "r",
+			executable: "p.exe",
+			losslessScalingSetup: true,
+			losslessScalingProfile: { frameGeneration: "LSFG3" as const, multiplier: 2, performanceMode: true, captureApi: "WGC" as const, drawFps: true },
+		};
+		expect(nativeSpecToWire("a", { ...base, losslessScaling: "ls" })).toMatchObject({
+			lossless_scaling: "ls",
+			lossless_scaling_setup: true,
+			lossless_scaling_profile: { frame_generation: "LSFG3", multiplier: 2, performance_mode: true, capture_api: "WGC", draw_fps: true },
+		});
+		const withoutScaler = nativeSpecToWire("a", base);
+		expect(withoutScaler).not.toHaveProperty("lossless_scaling_setup");
+		expect(withoutScaler).not.toHaveProperty("lossless_scaling_profile");
 	});
 
 	test("carries install, archives and surfaces", () => {

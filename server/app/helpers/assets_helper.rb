@@ -54,7 +54,9 @@ module AssetsHelper
       case asset.status
       when "uploading" then asset.updated_at > LIVE_WINDOW.ago
       when "processing" then asset.updated_at > 1.hour.ago
-      when "ready" then asset.kiosk_assets.any? { |item| item.active? && item.updated_at > LIVE_WINDOW.ago }
+      when "ready"
+        asset.kiosk_assets.any? { |item| item.active? && item.updated_at > LIVE_WINDOW.ago } ||
+          (DolphinPatch.game?(asset) && !DolphinPatch.cached?(asset.game_id) && Rails.cache.exist?("dolphin_patches:enqueued:#{asset.game_id}"))
       else false
       end
     end

@@ -14,6 +14,11 @@ func StatusCommands() []Command {
 		StatusGetCommand{},
 		DiagnosticsGetCommand{},
 		SystemProbeCommand{},
+		SystemStatsCommand{},
+		HudStatsGetCommand{},
+		HudStatsSetCommand{},
+		HudBarsAppGetCommand{},
+		HudBarsAppSetCommand{},
 	}
 }
 

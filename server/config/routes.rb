@@ -136,6 +136,7 @@ Rails.application.routes.draw do
   resources :accounts, only: [] do
     resources :assets, only: [ :index, :update, :destroy ] do
       patch :graphic_packs, on: :member
+      post :discover_patches, on: :member
     end
     match "uploads", to: "asset_uploads#options", via: :options
     post "uploads", to: "asset_uploads#create", as: :asset_uploads

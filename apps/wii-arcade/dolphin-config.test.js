@@ -24,17 +24,49 @@ const systemPad = "127.0.0.1:26761/0";
 test("applies per-disc Gecko codes and the output graphics options", () => {
 	const patchIni = "[Gecko]\n$Demo\n04000000 00000000\n[Gecko_Enabled]\n$Demo\n";
 	const options = { runtime: "1", gameAsset: "2", gameId: "RMCE01" };
-	const spec = config.dolphinSpec({ ...options, patchIni, spatialUpscaling: true, losslessScaling: "3", losslessScalingSetup: true, showPerformance: true });
+	const profile = { frameGeneration: "LSFG3", multiplier: 2, performanceMode: true, flowScale: 75, captureApi: "WGC", autoScaleDelay: 3, drawFps: true };
+	const spec = config.dolphinSpec({ ...options, patchIni, spatialUpscaling: true, losslessScaling: "3", losslessScalingSetup: true, losslessScalingProfile: profile, showPerformance: true });
 	expect(spec.files).toContainEqual({ path: "User/GameSettings/RMCE01.ini", content: patchIni });
 	expect(spec.files[0].content).toContain("EnableCheats = True");
 	expect(spec.args).toContain("GFX.Enhancements.OutputResampling=5");
 	expect(spec.losslessScaling).toBe("3");
 	expect(spec.losslessScalingSetup).toBe(true);
+	expect(spec.losslessScalingProfile).toEqual(profile);
 	expect(spec.args).toContain("GFX.Settings.ShowFPS=True");
+	expect(spec.args).toContain("GFX.Settings.ShowFTimes=True");
+	expect(spec.args).toContain("GFX.Settings.ShowSpeed=True");
+	expect(spec.args).toContain("GFX.Settings.ShowVPS=True");
 	const off = config.dolphinSpec(options);
 	expect(off.args).not.toContain("GFX.Settings.ShowFPS=True");
+	expect(off.args).not.toContain("GFX.Settings.ShowFTimes=True");
 	expect(off.files).toContainEqual({ path: "User/GameSettings/RMCE01.ini", content: "" });
 	expect(off.files[0].content).toContain("EnableCheats = False");
+
+	const picked = config.selectGames([
+		{
+			id: "9",
+			title: "Mario Kart Wii",
+			state: "ready",
+			metadata: {
+				platform: "wii",
+				game_id: "RMCE01",
+				dolphin_patches: ["abc123"],
+				dolphin_patch_ini: patchIni,
+				lossless_scaling: "3",
+				lossless_scaling_profile: { frame_generation: "LSFG3", multiplier: 2, performance_mode: true, capture_api: "WGC", auto_scale_delay: 4, draw_fps: true },
+			},
+		},
+	]);
+	expect(picked.ready[0].patchIni).toBe(patchIni);
+	expect(picked.ready[0].hasDiscoveredPatches).toBe(true);
+	expect(picked.ready[0].losslessScalingProfile).toEqual({
+		frameGeneration: "LSFG3",
+		multiplier: 2,
+		performanceMode: true,
+		captureApi: "WGC",
+		autoScaleDelay: 4,
+		drawFps: true,
+	});
 });
 
 describe("dolphin config golden files", () => {

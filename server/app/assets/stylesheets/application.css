@@ -947,6 +947,35 @@ textarea {
   justify-self: start;
 }
 
+.asset-graphic-packs__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  margin-top: 0.45rem;
+}
+
+.dolphin-patch-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+}
+
+.dolphin-patch-option > span {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.dolphin-patch-option__notes {
+  opacity: 0.8;
+}
+
+.dolphin-patch-more {
+  margin-top: 0.25rem;
+}
+
 .asset-row__actions {
   display: flex;
   flex: 0 0 auto;

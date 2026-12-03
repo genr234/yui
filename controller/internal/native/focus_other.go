@@ -19,6 +19,13 @@ func (SystemFocus) Hold(_ int, _ []*regexp.Regexp, stop, release <-chan struct{}
 	}
 }
 
+func (SystemFocus) HoldWithPeers(_ int, _ []int, _ []*regexp.Regexp, stop, release <-chan struct{}) {
+	select {
+	case <-stop:
+	case <-release:
+	}
+}
+
 // terminate asks the process to exit (SIGTERM). It reports false when no
 // graceful request could be delivered, so the caller kills right away.
 func terminate(p *os.Process) bool {

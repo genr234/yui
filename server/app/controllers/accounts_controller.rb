@@ -38,6 +38,12 @@ class AccountsController < ApplicationController
     @phone_links = @account.phone_links.live.order(last_used_at: :desc)
     @state_records = @account.account_state_records.order(:collection, :record_id)
     @assets = @account.assets.includes(:kiosk_assets).order(created_at: :desc)
+    @assets.each do |asset|
+      next unless DolphinPatch.game?(asset) && !DolphinPatch.cached?(asset.game_id)
+      next unless Rails.cache.write("dolphin_patches:enqueued:#{asset.game_id}", true, unless_exist: true, expires_in: 5.minutes)
+
+      DiscoverDolphinPatchesJob.perform_later(asset.game_id)
+    end
     @linked_accounts = @account.linked_accounts.order(:label)
     @shares = @account.shares.live.includes(:kiosk, media_attachment: :blob).order(created_at: :desc).limit(60)
     @saved_sessions = @account.saved_sessions.recent.includes(:kiosk, :tickets).limit(SavedSession::MAX_PER_ACCOUNT)

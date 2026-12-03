@@ -22,6 +22,8 @@ import { yuiProfilesRuntime } from "./profiles-runtime";
 import { isPermissionDeclared, isPermissionGranted, requestAppPermission } from "./permissions";
 import { bridge } from "../bridge";
 import { createWakeLocks } from "../wake-lock";
+import { perfStatsEnabled, setPerfStats } from "../perf-stats";
+import { get } from "svelte/store";
 import {
 	clearAppStorage,
 	deleteAppStorageValue,
@@ -137,8 +139,23 @@ export function nativeStatusFor(appId: string, status: NativeStatusWire | null |
 	return status as YuiNativeStatus;
 }
 
+function losslessProfileToWire(profile?: YuiNativeSpec["losslessScalingProfile"]) {
+	if (!profile) return undefined;
+	const wire: Record<string, unknown> = {};
+	if (profile.frameGeneration) wire.frame_generation = profile.frameGeneration;
+	if (typeof profile.multiplier === "number") wire.multiplier = profile.multiplier;
+	if (typeof profile.performanceMode === "boolean") wire.performance_mode = profile.performanceMode;
+	if (typeof profile.flowScale === "number") wire.flow_scale = profile.flowScale;
+	if (profile.scalingType) wire.scaling_type = profile.scalingType;
+	if (profile.captureApi) wire.capture_api = profile.captureApi;
+	if (typeof profile.autoScaleDelay === "number") wire.auto_scale_delay = profile.autoScaleDelay;
+	if (typeof profile.drawFps === "boolean") wire.draw_fps = profile.drawFps;
+	return Object.keys(wire).length ? wire : undefined;
+}
+
 export function nativeSpecToWire(appId: string, spec: YuiNativeSpec) {
 	const window = nativeWindowToWire(spec.window);
+	const losslessProfile = spec.losslessScaling ? losslessProfileToWire(spec.losslessScalingProfile) : undefined;
 	return {
 		app_id: appId,
 		runtime: spec.runtime,
@@ -150,7 +167,13 @@ export function nativeSpecToWire(appId: string, spec: YuiNativeSpec) {
 		saves: spec.saves ?? [],
 		...(window ? { window } : {}),
 		...(spec.install ? { install: spec.install } : {}),
-		...(spec.losslessScaling ? { lossless_scaling: spec.losslessScaling, ...(spec.losslessScalingSetup ? { lossless_scaling_setup: true } : {}) } : {}),
+		...(spec.losslessScaling
+			? {
+					lossless_scaling: spec.losslessScaling,
+					...(spec.losslessScalingSetup ? { lossless_scaling_setup: true } : {}),
+					...(losslessProfile ? { lossless_scaling_profile: losslessProfile } : {}),
+				}
+			: {}),
 		...(spec.archives?.length ? { archives: spec.archives.map(({ asset, path, folders }) => ({ asset, path, ...(folders ? { folders } : {}) })) } : {}),
 		...(spec.surfaces?.length
 			? {
@@ -497,6 +520,10 @@ export function createYuiContext(app: YuiSimpleApp, onRender: () => void): YuiCo
 		sessions: sessionsHost.api,
 		wakeLock: {
 			request: (reason) => wakeLocks.request(reason),
+		},
+		stats: {
+			set: (enabled) => setPerfStats(Boolean(enabled)),
+			get: async () => get(perfStatsEnabled),
 		},
 		camera: cameraHost.api,
 		launch: {

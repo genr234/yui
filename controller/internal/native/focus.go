@@ -36,6 +36,13 @@ type FocusKeeper interface {
 	Hold(pid int, skip []*regexp.Regexp, stop, release <-chan struct{})
 }
 
+// PeerFocusKeeper is an optional FocusKeeper extension that also treats peer
+// helper processes (such as Lossless Scaling) as allowed foreground windows so
+// holding focus on the game never fights the helper's overlay.
+type PeerFocusKeeper interface {
+	HoldWithPeers(pid int, peers []int, skip []*regexp.Regexp, stop, release <-chan struct{})
+}
+
 type noFocus struct{}
 
 func (noFocus) Capture() FocusToken                         { return 0 }

@@ -14,6 +14,11 @@ module AssetStorage
     Pathname(root).join("covers")
   end
 
+  # storage/dolphin_patches/<GAME_ID>.json: cached auto-discovered Gecko patches.
+  def self.dolphin_patches_dir
+    Pathname(root).join("dolphin_patches")
+  end
+
   # storage/media_covers/<key>.<ext>: art embedded in audio files, and images an admin
   # attached to a game.
   def self.media_covers_dir
