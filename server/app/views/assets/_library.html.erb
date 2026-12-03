@@ -1,6 +1,9 @@
 <%= turbo_frame_tag "asset_library" do %>
   <div class="asset-library__list" data-asset-library-active="<%= asset_library_active?(assets) %>">
     <% if assets.any? %>
+      <% catalog = CemuGraphicPacks.latest(assets) %>
+      <% pack_index = catalog ? CemuGraphicPacks.read_index(catalog) : [] %>
+      <% scalers = assets.select { |asset| asset.ready? && asset.kind == "runtime" && asset.metadata["runtime"] == "lossless-scaling" } %>
       <ul class="plain-list asset-list">
         <% assets.each do |asset| %>
           <li id="<%= dom_id(asset) %>" class="asset-row">
@@ -28,6 +31,55 @@
               <% elsif asset.failed? %>
                 <small class="asset-row__error"><%= asset.error %></small>
               <% elsif asset.ready? %>
+                <% if CemuGraphicPacks.game?(asset) || DolphinPatch.game?(asset) %>
+                  <details class="asset-graphic-packs">
+                    <summary>Upscaling and frame generation</summary>
+                    <%= form_with url: graphic_packs_account_asset_path(account, asset), method: :patch, data: { turbo_frame: "_top" } do %>
+                      <label class="field">
+                        <span>Spatial filter</span>
+                        <%= select_tag :spatial_upscaling, options_for_select([["Emulator default", "0"], [DolphinPatch.game?(asset) ? "Sharp bilinear" : "Bicubic", "1"]], asset.metadata["spatial_upscaling"] ? "1" : "0"), id: nil %>
+                      </label>
+                      <small>Changes the output filter, not the game’s render resolution or frame rate.</small>
+                      <label class="field">
+                        <span>Lossless Scaling runtime</span>
+                        <%= select_tag :lossless_scaling, options_from_collection_for_select(scalers, :id, :title, asset.metadata["lossless_scaling"]), include_blank: "Off", id: nil %>
+                      </label>
+                      <% if scalers.empty? %>
+                        <small>Upload a licensed ZIP as Runtime <code>lossless-scaling</code>, with <code>LosslessScaling.exe</code> at the root.</small>
+                      <% else %>
+                        <label>
+                          <%= check_box_tag :lossless_scaling_setup, "1", asset.metadata["lossless_scaling_setup"], id: nil %>
+                          Open the Lossless Scaling window for setup
+                        </label>
+                        <small>With a runtime selected, launch the game and switch to Lossless Scaling with Alt+Tab. Add a profile for <code><%= DolphinPatch.game?(asset) ? "Dolphin.exe" : "Cemu.exe" %></code> and enable Auto Scale. Clear this option after setup.</small>
+                      <% end %>
+                      <%= hidden_field_tag :show_performance, "0", id: nil %>
+                      <label>
+                        <%= check_box_tag :show_performance, "1", asset.metadata["show_performance"], id: nil %>
+                        Show emulator FPS while playing
+                      </label>
+                      <small>Measure a baseline with LSFG off. Then try LSFG 2× with Draw FPS enabled in Lossless Scaling. Compare the same scene for FPS, stutter, and input lag; the emulator counter does not include generated frames.</small>
+                      <%= submit_tag "Save graphics settings", class: "button button--ghost button--small" %>
+                    <% end %>
+                  </details>
+                <% end %>
+                <% if CemuGraphicPacks.game?(asset) %>
+                  <%= render "assets/graphic_packs", account: account, game: asset, catalog: catalog,
+                        packs: CemuGraphicPacks.compatible(pack_index, asset.metadata["title_id"]) %>
+                <% elsif DolphinPatch.game?(asset) %>
+                  <% patches = DolphinPatch.compatible(assets, asset) %>
+                  <details class="asset-graphic-packs">
+                    <summary>Dolphin patches</summary>
+                    <%= form_with url: graphic_packs_account_asset_path(account, asset), method: :patch, data: { turbo_frame: "_top" } do %>
+                      <small>Upload a Gecko GameINI with the filename <%= asset.game_id %>.ini as a Runtime. Check the disc revision before applying it.</small>
+                      <label class="field">
+                        <span>Patch</span>
+                        <%= select_tag :patch_id, options_from_collection_for_select(patches, :id, :title, asset.metadata["dolphin_patch_id"]), include_blank: "Off", id: nil %>
+                      </label>
+                      <%= submit_tag "Save patch", class: "button button--ghost button--small" %>
+                    <% end %>
+                  </details>
+                <% end %>
                 <% if asset.image? && (games = assets.select { |candidate| candidate.game? && candidate.ready? }).any? %>
                   <%= form_with url: account_asset_path(account, asset), method: :patch, class: "asset-cover-form", data: { turbo_frame: "_top" } do |form| %>
                     <%= form.label :cover_for, "Cover for", class: "visually-hidden" %>

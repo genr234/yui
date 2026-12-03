@@ -911,6 +911,42 @@ textarea {
   color: var(--red) !important;
 }
 
+.asset-graphic-packs {
+  margin-top: 0.45rem;
+}
+
+.asset-graphic-packs summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.asset-graphic-packs form,
+.asset-graphic-packs fieldset {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.asset-graphic-packs form {
+  margin-top: 0.55rem;
+}
+
+.asset-graphic-packs fieldset {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.asset-graphic-packs select {
+  width: 100%;
+  min-width: 0;
+}
+
+.asset-graphic-packs input[type="submit"] {
+  justify-self: start;
+}
+
 .asset-row__actions {
   display: flex;
   flex: 0 0 auto;

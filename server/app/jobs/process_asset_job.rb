@@ -19,6 +19,9 @@ class ProcessAssetJob < ApplicationJob
     asset.sha256 = sha256_of(path)
     analyze_game(asset, path, base_url) if asset.game?
     analyze_media(asset, path, base_url) if asset.kind == "media"
+    index_graphic_packs(asset, path) if asset.kind == "runtime"
+    index_dolphin_patch(asset, path) if asset.kind == "runtime"
+    validate_lossless_scaling(path) if asset.kind == "runtime" && asset.metadata["runtime"] == "lossless-scaling"
     asset.status = "ready"
     asset.error = nil
     asset.save!
@@ -58,7 +61,51 @@ class ProcessAssetJob < ApplicationJob
     asset.title = result.title if result.title && asset.title == default_title(asset)
   end
 
+  # A zip uploaded as the cemu-graphic-packs runtime, or as a runtime with no name that holds
+  # graphic packs, gets its pack index written beside it (CemuGraphicPacks).
+  def index_graphic_packs(asset, path)
+    metadata = asset.metadata.to_h
+    named = metadata["runtime"] == CemuGraphicPacks::RUNTIME
+    return unless named || (metadata["runtime"].blank? && metadata["archive"] == "zip")
+
+    packs = begin
+      CemuGraphicPacks.index_zip(path)
+    rescue Zip::Error
+      raise if named
+      []
+    end
+    if packs.empty?
+      raise "No Cemu graphic packs (rules.txt files) found in this zip" if named
+      return
+    end
+
+    CemuGraphicPacks.write_index(asset, packs)
+    version = metadata["version"].presence || asset.filename[/\d+/] || "1"
+    asset.metadata = metadata.merge("runtime" => CemuGraphicPacks::RUNTIME, "version" => version, "packs" => packs.size)
+  end
+
+  def index_dolphin_patch(asset, path)
+    metadata = asset.metadata.to_h
+    match = DolphinPatch::FILE_NAME.match(asset.filename)
+    named = metadata["runtime"] == DolphinPatch::RUNTIME
+    return unless named || (metadata["runtime"].blank? && match)
+    raise "Use a Dolphin GameINI named after its six-character disc ID (for example, RMCE01.ini)" unless match
+
+    raise "No enabled Gecko codes found in the GameINI" unless DolphinPatch.read(path)
+
+    asset.metadata = metadata.merge("runtime" => DolphinPatch::RUNTIME, "game_id" => match[1].upcase)
+  end
+
   def default_title(asset)
     Asset.default_title(asset.filename)
+  end
+
+  def validate_lossless_scaling(path)
+    valid = path.extname.casecmp?(".zip") && Zip::File.open(path) do |zip|
+      zip.find_entry("LosslessScaling.exe")&.file?
+    end
+    raise "Upload a ZIP with LosslessScaling.exe at the archive root" unless valid
+  rescue Zip::Error
+    raise "Upload a valid Lossless Scaling ZIP"
   end
 end

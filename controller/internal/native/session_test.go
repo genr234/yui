@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -257,6 +258,20 @@ func TestStopKillsAfterGrace(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed < 250*time.Millisecond {
 		t.Fatalf("killed after %v, before the grace period", elapsed)
+	}
+}
+
+func TestLaunchReportsUnavailableScalerWithoutFailingGame(t *testing.T) {
+	rig := newRig(t, "wait")
+	spec := baseSpec()
+	spec.LosslessScaling = "missing-scaler"
+	status, err := rig.mgr.Launch(spec)
+	want := "unsupported"
+	if runtime.GOOS == "windows" {
+		want = "unavailable"
+	}
+	if err != nil || status.State != StateRunning || status.LosslessScaling != want {
+		t.Fatalf("launch = %+v, %v; want a running game with scaler status %q", status, err, want)
 	}
 }
 

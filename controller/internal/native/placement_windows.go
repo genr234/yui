@@ -3,6 +3,7 @@
 package native
 
 import (
+	"regexp"
 	"runtime"
 	"time"
 	"unsafe"
@@ -73,10 +74,13 @@ func screenSize() Screen {
 
 // largestWindow picks the program's biggest visible top-level window: the
 // game's render window rather than a helper.
-func largestWindow(pid int) windows.HWND {
+func largestWindow(pid int, skip []*regexp.Regexp) windows.HWND {
 	var best windows.HWND
 	bestArea := int64(-1)
 	for _, hwnd := range topWindows(pid) {
+		if len(skip) > 0 && titleSkipped(windowTitle(hwnd), skip) {
+			continue
+		}
 		var r winRect
 		procGetWindowRect.Call(uintptr(hwnd), uintptr(unsafe.Pointer(&r)))
 		area := int64(r.Right-r.Left) * int64(r.Bottom-r.Top)
@@ -112,7 +116,7 @@ func (SystemPlacer) Place(pid int, spec WindowSpec, stop <-chan struct{}, report
 			return
 		case <-ticker.C:
 		}
-		hwnd := largestWindow(pid)
+		hwnd := largestWindow(pid, spec.skip)
 		if hwnd == 0 {
 			continue
 		}

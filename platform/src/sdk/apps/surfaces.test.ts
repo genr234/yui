@@ -135,26 +135,35 @@ describe("sandbox bridging", () => {
 });
 
 describe("native spec wire format", () => {
-	test("carries install and surfaces", () => {
+	test("opens the scaler in setup mode only if a runtime was selected", () => {
+		const base = { runtime: "r", executable: "p.exe", losslessScalingSetup: true };
+		expect(nativeSpecToWire("a", { ...base, losslessScaling: "ls" })).toMatchObject({ lossless_scaling: "ls", lossless_scaling_setup: true });
+		expect(nativeSpecToWire("a", base)).not.toHaveProperty("lossless_scaling_setup");
+	});
+
+	test("carries install, archives and surfaces", () => {
 		const wire: any = nativeSpecToWire("a", {
 			runtime: "r",
 			executable: "runtime/p.exe",
 			install: "private",
+			archives: [{ asset: "packs", path: "runtime/portable/graphicPacks/yui" }],
 			surfaces: [
 				{ id: "second-screen", window: { title: "(?i)second" }, width: 854, height: 480 },
 				{ id: "map", window: { title: "map" }, hidden: false },
 			],
 		});
 		expect(wire.install).toBe("private");
+		expect(wire.archives).toEqual([{ asset: "packs", path: "runtime/portable/graphicPacks/yui" }]);
 		expect(wire.surfaces).toEqual([
 			{ id: "second-screen", title: "(?i)second", hidden: true, width: 854, height: 480 },
 			{ id: "map", title: "map", hidden: false, width: undefined, height: undefined },
 		]);
 	});
 
-	test("a plain spec has neither field", () => {
+	test("a plain spec has none of them", () => {
 		const wire = nativeSpecToWire("a", { runtime: "r", executable: "p.exe" });
 		expect("install" in wire).toBe(false);
+		expect("archives" in wire).toBe(false);
 		expect("surfaces" in wire).toBe(false);
 	});
 });

@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -56,6 +57,8 @@ type Status struct {
 	Error       string `json:"error,omitempty"`
 	// Saves reports save-file backup for sessions that declared save paths.
 	Saves *SaveStatus `json:"saves,omitempty"`
+	// LosslessScaling reports the helper process, not whether it is generating frames.
+	LosslessScaling string `json:"lossless_scaling,omitempty"`
 }
 
 // Active reports whether a session is preparing, running, or stopping.
@@ -90,8 +93,22 @@ type Spec struct {
 	// and read-only to the program) or "private" (its files are placed in
 	// <dataDir>/runtime/ and the program runs from there).
 	Install string
+	// Archives are other runtime assets whose files are placed in folders
+	// under the data directory before launch, such as add-ons the program
+	// loads from a folder. At most 4.
+	Archives []ArchiveSpec
+	// LosslessScaling is an optional Windows runtime. Its local profiles control presentation.
+	LosslessScaling      string
+	LosslessScalingSetup bool // start the helper with its settings window visible
 	// Surfaces are program windows the platform may show on a phone. At most 2.
 	Surfaces []SurfaceSpec
+}
+
+// ArchiveSpec places the files of one runtime asset in a folder.
+type ArchiveSpec struct {
+	Asset   string   `json:"asset"`   // empty to remove files previously placed here
+	Path    string   `json:"path"`    // relative to {{dataDir}}, forward slashes; not runtime/ itself
+	Folders []string `json:"folders"` // optional subset of source folders
 }
 
 // Install modes for Spec.Install.
@@ -188,6 +205,8 @@ type Manager struct {
 type session struct {
 	info          Info
 	cmd           *exec.Cmd
+	scaler        *exec.Cmd
+	scalerDone    chan struct{}
 	stopRequested bool
 	done          chan struct{}
 	focusStop     chan struct{}
@@ -342,6 +361,14 @@ func (m *Manager) Launch(spec Spec) (Status, error) {
 		focusStop: make(chan struct{}),
 		skip:      surfaceTitlePatterns(spec.Surfaces),
 	}
+	for _, archive := range spec.Archives {
+		if archive.Asset != "" {
+			s.info.Assets = appendUnique(s.info.Assets, archive.Asset)
+		}
+	}
+	if spec.LosslessScaling != "" {
+		s.info.Assets = appendUnique(s.info.Assets, spec.LosslessScaling)
+	}
 	m.cur = s
 	if len(spec.Saves) > 0 {
 		s.saves = &saveTarget{
@@ -365,6 +392,20 @@ func (m *Manager) Launch(spec Spec) (Status, error) {
 	m.publish()
 
 	cmd, logFile, assets, err := m.prepare(spec, pads, s.saves)
+	var scaler *exec.Cmd
+	scalerState := ""
+	if err == nil && spec.LosslessScaling != "" {
+		if runtime.GOOS != "windows" {
+			scalerState = "unsupported"
+		} else {
+			var scalerErr error
+			scaler, scalerErr = m.prepareLosslessScaling(spec.LosslessScaling, spec.LosslessScalingSetup)
+			if scalerErr != nil {
+				scalerState = "unavailable"
+				log.Printf("native: Lossless Scaling unavailable: %v", scalerErr)
+			}
+		}
+	}
 
 	m.mu.Lock()
 	if err == nil && s.stopRequested {
@@ -398,9 +439,34 @@ func (m *Manager) Launch(spec Spec) (Status, error) {
 		return st, public
 	}
 	s.cmd = cmd
+	if scaler != nil {
+		if err := scaler.Start(); err != nil {
+			scalerState = "start_failed"
+			log.Printf("native: could not start Lossless Scaling: %v", err)
+		} else {
+			scalerState = "running"
+			s.scaler = scaler
+			done := make(chan struct{})
+			s.scalerDone = done
+			go func() {
+				_ = scaler.Wait()
+				m.mu.Lock()
+				report := m.cur == s && m.status.State == StateRunning && m.status.LosslessScaling == "running"
+				if report {
+					m.status.LosslessScaling = "exited"
+				}
+				m.mu.Unlock()
+				close(done)
+				if report {
+					m.publish()
+				}
+			}()
+		}
+	}
 	s.logFile = logFile
 	s.info.PID = cmd.Process.Pid
 	m.status.State = StateRunning
+	m.status.LosslessScaling = scalerState
 	m.status.StartedAt = m.now()
 	info := s.info
 	info.Assets = append([]string(nil), s.info.Assets...)
@@ -420,7 +486,9 @@ func (m *Manager) Launch(spec Spec) (Status, error) {
 		m.applyOverlay(s, false)
 	}()
 	if spec.Window != nil {
-		go m.cfg.Placer.Place(info.PID, *spec.Window, s.focusStop, func(r Rect, screen Screen) {
+		window := *spec.Window
+		window.skip = s.skip
+		go m.cfg.Placer.Place(info.PID, window, s.focusStop, func(r Rect, screen Screen) {
 			s.windowMu.Lock()
 			defer s.windowMu.Unlock()
 			if s.windowEnded {
@@ -444,6 +512,15 @@ func (m *Manager) emitWindow(ev WindowEvent) {
 func (m *Manager) watch(s *session, info Info) {
 	waitErr := s.cmd.Wait()
 	close(s.focusStop)
+	m.mu.Lock()
+	if m.status.LosslessScaling == "running" {
+		m.status.LosslessScaling = "stopped"
+	}
+	m.mu.Unlock()
+	if s.scaler != nil {
+		_ = s.scaler.Process.Kill()
+		<-s.scalerDone
+	}
 	m.focusMu.Lock()
 	m.releaseHold(s)
 	m.focusMu.Unlock()
@@ -560,6 +637,32 @@ func (m *Manager) Close() {
 	m.waitSaves(15 * time.Second)
 }
 
+func (m *Manager) prepareLosslessScaling(id string, setup bool) (*exec.Cmd, error) {
+	asset, ok := m.cfg.Assets.Asset(id)
+	if !ok {
+		return nil, ErrAssetNotReady
+	}
+	name, _ := runtimeNameVersion(asset)
+	if name != "lossless-scaling" {
+		return nil, errors.New("expected a lossless-scaling runtime")
+	}
+	dir, err := m.runtimes.Dir(asset)
+	if err != nil {
+		return nil, err
+	}
+	exe := filepath.Join(dir, "LosslessScaling.exe")
+	if info, err := os.Stat(exe); err != nil || !info.Mode().IsRegular() {
+		return nil, errors.New("LosslessScaling.exe is not at the archive root")
+	}
+	var args []string
+	if !setup {
+		args = []string{"-StartMinimized"}
+	}
+	cmd := m.cfg.Command(exe, args)
+	cmd.Dir = dir
+	return cmd, nil
+}
+
 func (m *Manager) prepare(spec Spec, pads VirtualPadResolver, saves *saveTarget) (*exec.Cmd, *os.File, []string, error) {
 	if m.cfg.Assets == nil {
 		return nil, nil, nil, userErrorf("assets are not available")
@@ -588,6 +691,29 @@ func (m *Manager) prepare(spec Spec, pads VirtualPadResolver, saves *saveTarget)
 	exe := filepath.Join(exeRoot, filepath.FromSlash(exeRel))
 	if info, err := os.Stat(exe); err != nil || !info.Mode().IsRegular() {
 		return nil, nil, nil, userErrorf("executable %q not found in the runtime", spec.Executable)
+	}
+	for _, archive := range spec.Archives {
+		rel, _ := safeRelPath(archive.Path)
+		dst := filepath.Join(dataDir, rel)
+		if archive.Asset == "" {
+			if _, err := readInstallManifest(dst); err == nil {
+				if err := placeTree("", dst, "", nil); err != nil {
+					return nil, nil, nil, fmt.Errorf("clear archive: %w", err)
+				}
+			}
+			continue
+		}
+		asset, ok := m.cfg.Assets.Asset(archive.Asset)
+		if !ok {
+			return nil, nil, nil, userErrorf("archive asset is not available on this kiosk")
+		}
+		src, err := m.runtimes.Dir(asset)
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("prepare archive: %w", err)
+		}
+		if err := placeTree(src, dst, archive.Asset, archive.Folders); err != nil {
+			return nil, nil, nil, fmt.Errorf("place archive: %w", err)
+		}
 	}
 	if saves != nil {
 		// Never fails the launch; the outcome is in Status.Saves.
@@ -679,6 +805,7 @@ const (
 	maxArgBytes    = 32 << 10
 	maxFiles       = 64
 	maxFileBytes   = 1 << 20
+	maxArchives    = 4
 	maxVirtualPads = MaxVirtualPad + 1
 )
 
@@ -696,6 +823,9 @@ func normalizeSpec(spec *Spec) error {
 	}
 	if !assetIDPattern.MatchString(spec.Runtime) {
 		return userErrorf("runtime must be a runtime asset id")
+	}
+	if spec.LosslessScaling != "" && !assetIDPattern.MatchString(spec.LosslessScaling) {
+		return userErrorf("lossless_scaling must be a runtime asset id")
 	}
 	if rel, err := safeRelPath(spec.Executable); err != nil || rel == "" {
 		return userErrorf("executable must be a relative path inside the runtime")
@@ -750,6 +880,37 @@ func normalizeSpec(spec *Spec) error {
 	case InstallShared, InstallPrivate:
 	default:
 		return userErrorf("install must be %q or %q", InstallShared, InstallPrivate)
+	}
+	if len(spec.Archives) > maxArchives {
+		return userErrorf("at most %d archives", maxArchives)
+	}
+	folders := map[string]bool{}
+	for i, archive := range spec.Archives {
+		if archive.Asset != "" && !assetIDPattern.MatchString(archive.Asset) {
+			return userErrorf("archive asset must be a runtime asset id")
+		}
+		rel, err := safeRelPath(archive.Path)
+		if err != nil || rel == "" || strings.EqualFold(strings.TrimRight(rel, ". "), privateDirName) {
+			return userErrorf("archive path %q must be a folder inside the data directory, other than runtime", archive.Path)
+		}
+		key := strings.ToLower(rel)
+		if folders[key] {
+			return userErrorf("archive path %q listed twice", archive.Path)
+		}
+		folders[key] = true
+		if len(archive.Folders) > 32 || (archive.Asset == "" && len(archive.Folders) != 0) {
+			return userErrorf("invalid archive folder selection")
+		}
+		if archive.Folders != nil {
+			spec.Archives[i].Folders = make([]string, len(archive.Folders))
+		}
+		for j, folder := range archive.Folders {
+			subdir, err := safeRelPath(folder)
+			if err != nil || subdir == "" {
+				return userErrorf("archive source must be a relative folder")
+			}
+			spec.Archives[i].Folders[j] = subdir
+		}
 	}
 	if err := normalizeSurfaces(spec.Surfaces); err != nil {
 		return err

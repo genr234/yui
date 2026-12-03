@@ -31,6 +31,8 @@ const CEMU_RUNTIME_NAME = "cemu";
 // Flat runtime zip: Cemu.exe at the root (see RUNTIME.md). Private install, so under runtime/.
 const CEMU_EXECUTABLE = "runtime/Cemu.exe";
 const CEMU_PORTABLE_DIR = "runtime/portable";
+const GRAPHIC_PACK_RUNTIME = "cemu-graphic-packs";
+const GRAPHIC_PACK_DIR = "graphicPacks/yui";
 const SURFACE_ID = "second-screen";
 // The pad window's title is "GamePad View" (PadViewFrame.cpp); the language is forced to English
 // in settings.xml so the title is stable.
@@ -245,7 +247,7 @@ function xml(nodes, depth = 0) {
 	const indent = "\t".repeat(depth);
 	return nodes
 		.map(([name, value, attributes]) => {
-			const attrs = attributes ? Object.entries(attributes).map(([k, v]) => ` ${k}="${escapeXml(v)}"`).join("") : "";
+			const attrs = attributes ? Object.entries(attributes).map(([k, v]) => ` ${k}="${escapeXml(v).replace(/"/g, "&quot;")}"`).join("") : "";
 			if (Array.isArray(value)) return `${indent}<${name}${attrs}>\n${xml(value, depth + 1)}\n${indent}</${name}>`;
 			if (value === null) return `${indent}<${name}${attrs}/>`;
 			return `${indent}<${name}${attrs}>${escapeXml(value)}</${name}>`;
@@ -262,6 +264,7 @@ const xmlDocument = (root, children) => `<?xml version="1.0" encoding="UTF-8"?>\
  */
 function cemuSettings(options = {}) {
 	const first = playerPads(options.pads)[0];
+	const packs = options.graphicPacks ?? [];
 	return xmlDocument("content", [
 		// wxLANGUAGE_ENGLISH. Keeps the window title "GamePad View". UNVERIFIED until S2: the numeric value.
 		["language", "58"],
@@ -272,7 +275,7 @@ function cemuSettings(options = {}) {
 		["vk_warning", "true"],
 		["gp_download", "true"],
 		["macos_disclaimer", "true"],
-		["fullscreen", "true"],
+		["fullscreen", options.losslessScaling ? "false" : "true"],
 		["play_boot_sound", "false"],
 		// CafeConsoleLanguage::EN. UNVERIFIED until S2: the numeric value (JA is 0).
 		["console_language", "1"],
@@ -281,7 +284,16 @@ function cemuSettings(options = {}) {
 		["pad_size", [["x", String(SURFACE_WIDTH)], ["y", String(SURFACE_HEIGHT)]]],
 		["pad_maximized", "false"],
 		// 1 is Vulkan (GraphicAPI::kVulkan).
-		["Graphic", [["api", "1"], ["VSync", "1"], ["AsyncCompile", "true"]]],
+		["Graphic", [["api", "1"], ["VSync", "1"], ["AsyncCompile", "true"],
+			...(options.spatialUpscaling ? [["UpscaleFilter", "1"]] : []), // Cemu v2.6: 1 = Bicubic
+			...(options.showPerformance ? [["Overlay", [["Position", "1"], ["FPS", "true"]]]] : [])]], // top left
+		...(packs.length ? [["GraphicPack", packs.map(({ path, presets }) => [
+			"Entry",
+			Object.entries(presets).map(([category, preset]) => ["Preset", [
+				...(category ? [["category", category]] : []), ["preset", preset],
+			]]),
+			{ filename: `${GRAPHIC_PACK_DIR}/${path}/rules.txt` },
+		])]] : []),
 		// TV carries the sound (the platform captures it); the GamePad's own output stays silent.
 		// UNVERIFIED until S2: whether an empty PadDevice is accepted.
 		["Audio", [["TVDevice", "default"], ["PadDevice", ""], ["TVVolume", "50"], ["PadVolume", "0"]]],
@@ -350,13 +362,21 @@ const CEMU_SAVES = [`${CEMU_PORTABLE_DIR}/mlc01/usr/save`];
 function cemuSpec(options) {
 	if (!options.runtime) throw new Error("a runtime asset id is required");
 	if (!options.gameAsset) throw new Error("a game asset id is required");
+	const graphicPacks = options.graphicPacksAsset ? options.graphicPacks ?? [] : [];
+	const archive = { path: `${CEMU_PORTABLE_DIR}/${GRAPHIC_PACK_DIR}` };
+	if (graphicPacks.length) {
+		archive.asset = options.graphicPacksAsset;
+		archive.folders = graphicPacks.map((pack) => pack.path);
+	}
 	return {
 		runtime: String(options.runtime),
 		install: "private",
 		executable: CEMU_EXECUTABLE,
 		// -g game (a WUA path), -f fullscreen (LaunchSettings.cpp).
-		args: ["-g", `{{asset:${options.gameAsset}}}`, "-f"],
-		files: cemuFiles(options),
+		args: ["-g", `{{asset:${options.gameAsset}}}`, ...(options.losslessScaling ? [] : ["-f"])],
+		...(options.losslessScaling ? { losslessScaling: options.losslessScaling, ...(options.losslessScalingSetup ? { losslessScalingSetup: true } : {}), window: { aspect: "16:9", align: "center" } } : {}),
+		files: cemuFiles({ ...options, graphicPacks }),
+		archives: [archive],
 		virtualPads: [0, 1, 2, 3],
 		audio: "speaker",
 		saves: CEMU_SAVES,
@@ -405,6 +425,12 @@ function selectGames(assets) {
 			titleId: typeof meta.title_id === "string" ? meta.title_id : "",
 			cover,
 			coverColor: typeof meta.cover_color === "string" ? meta.cover_color : "",
+			...(meta.spatial_upscaling === true ? { spatialUpscaling: true } : {}),
+			...(meta.show_performance === true ? { showPerformance: true } : {}),
+			...(meta.lossless_scaling_setup === true ? { losslessScalingSetup: true } : {}),
+			...(typeof meta.lossless_scaling === "string" ? { losslessScaling: meta.lossless_scaling } : {}),
+			...(Array.isArray(meta.graphic_packs) && meta.graphic_packs.length && typeof meta.graphic_packs_asset === "string"
+				? { graphicPacks: meta.graphic_packs, graphicPacksAsset: meta.graphic_packs_asset } : {}),
 		});
 	}
 	games.sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));

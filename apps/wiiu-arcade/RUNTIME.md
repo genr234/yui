@@ -45,6 +45,21 @@ DLC, so neither the kiosk nor the server ever holds a key.
 Uploaded `.wud` and `.wux` images are recognised and listed as "convert to WUA", not played.
 Nothing here is downloaded by Yui. Only use files you are legally entitled to use.
 
+## Optional: community graphic packs
+
+Upload the [Cemu community graphic packs ZIP](https://github.com/cemu-project/cemu_graphic_packs/releases/latest)
+once per account. Choose **Runtime** as the asset kind and leave the Runtime and Version fields blank.
+Yui indexes the ZIP and matches its packs to new and existing WUA games by Wii U title ID. In
+**Asset Library**, open a game's **Graphic packs**, enable the packs you want, and save. Once the ZIP
+syncs to the kiosk, the next launch uses your choices. No packs are turned on automatically. If you
+upload a newer catalog, review and save the settings again to switch to it.
+
+For Nintendo Land on an Intel UHD 620-class GPU, try **960×540** resolution or **Low (50%)** shadows, one
+at a time. Lower render settings can help if the GPU is the bottleneck. A frame-rate patch needs
+enough CPU and GPU headroom and may require a specific game update. No patch can guarantee 60 fps.
+
+For output filtering and optional Lossless Scaling, see [Arcade graphics](../wii-arcade/GRAPHICS.md).
+
 ## Spikes that still need a Windows PC with a GPU
 
 - **S1: capture a hidden Cemu window.** Run Cemu with the GamePad View open, move the window

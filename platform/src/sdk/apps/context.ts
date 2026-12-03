@@ -150,6 +150,8 @@ export function nativeSpecToWire(appId: string, spec: YuiNativeSpec) {
 		saves: spec.saves ?? [],
 		...(window ? { window } : {}),
 		...(spec.install ? { install: spec.install } : {}),
+		...(spec.losslessScaling ? { lossless_scaling: spec.losslessScaling, ...(spec.losslessScalingSetup ? { lossless_scaling_setup: true } : {}) } : {}),
+		...(spec.archives?.length ? { archives: spec.archives.map(({ asset, path, folders }) => ({ asset, path, ...(folders ? { folders } : {}) })) } : {}),
 		...(spec.surfaces?.length
 			? {
 					surfaces: spec.surfaces.map((surface) => ({

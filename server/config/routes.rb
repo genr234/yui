@@ -134,7 +134,9 @@ Rails.application.routes.draw do
 
   # Asset library (Phase 4): browser list/delete, tus uploads, public covers, kiosk API.
   resources :accounts, only: [] do
-    resources :assets, only: [ :index, :update, :destroy ]
+    resources :assets, only: [ :index, :update, :destroy ] do
+      patch :graphic_packs, on: :member
+    end
     match "uploads", to: "asset_uploads#options", via: :options
     post "uploads", to: "asset_uploads#create", as: :asset_uploads
     get "uploads/:id", to: "asset_uploads#show", as: :asset_upload

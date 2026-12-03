@@ -205,6 +205,16 @@ export type YuiNativeSpec = {
 	 * under `runtime/` refer to that directory.
 	 */
 	install?: "shared" | "private";
+	/**
+	 * Other `runtime` assets whose files are placed in folders under `{{dataDir}}` before launch,
+	 * such as add-ons the program loads from a folder. At most 4. `path` is relative, forward
+	 * slashes, and may be inside `runtime/` but not `runtime/` itself. A newer asset replaces the
+	 * files an older one placed; files the program adds there are kept.
+	 */
+	archives?: YuiNativeArchive[];
+	/** Optional Windows Lossless Scaling runtime asset, with profiles configured on the kiosk. */
+	losslessScaling?: string;
+	losslessScalingSetup?: boolean;
 	/** At most 2. Needs the `surfaces` permission. */
 	surfaces?: YuiNativeSurface[];
 	/**
@@ -213,6 +223,15 @@ export type YuiNativeSpec = {
 	 * above and below it. Without it the program keeps its own window.
 	 */
 	window?: YuiNativeWindow;
+};
+
+export type YuiNativeArchive = {
+	/** Id of a `runtime` asset (.zip or .7z). Omit to remove previously placed archive files. */
+	asset?: string;
+	/** Folder relative to `{{dataDir}}`, e.g. "runtime/portable/graphicPacks/yui". */
+	path: string;
+	/** When set, place only these folders from the archive. */
+	folders?: string[];
 };
 
 /** Window placement for a native program. */
@@ -282,6 +301,8 @@ export type YuiNativeStatus = {
 	exit_code?: number;
 	error?: string;
 	saves?: YuiNativeSaves;
+	/** Status of the helper process only; it does not confirm frame generation. */
+	lossless_scaling?: "unsupported" | "unavailable" | "start_failed" | "running" | "exited" | "stopped";
 };
 
 export type YuiNativeEvent = "status" | "started" | "exited" | "crashed";

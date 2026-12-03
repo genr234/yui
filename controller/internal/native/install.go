@@ -32,22 +32,29 @@ type installManifest struct {
 var linkFile = os.Link
 
 // installPrivate places the files of the extracted runtime in srcDir into
-// <dataDir>/runtime/ and returns that directory. assetID names the runtime
-// asset; with an unchanged asset, files already in place are kept as they
-// are, so program edits to a copied file are not overwritten.
+// <dataDir>/runtime/ and returns that directory.
 func installPrivate(srcDir, dataDir, assetID string) (string, error) {
 	dst := filepath.Join(dataDir, privateDirName)
+	return dst, placeTree(srcDir, dst, assetID, nil)
+}
+
+// placeTree places the files of the extracted asset in srcDir into dst and
+// records them in dst's manifest. assetID names the asset; with an
+// unchanged asset, files already in place are kept as they are, so program
+// edits to a copied file are not overwritten. Files a previous asset placed
+// that this one does not have are removed; other files in dst are kept.
+func placeTree(srcDir, dst, assetID string, folders []string) error {
 	if info, err := os.Lstat(dst); err == nil && !info.IsDir() {
-		return "", errors.New("runtime install path is not a directory")
+		return errors.New("install path is not a directory")
 	}
 	if err := os.MkdirAll(dst, 0o755); err != nil {
-		return "", err
+		return err
 	}
 	prev, _ := readInstallManifest(dst)
 	sameAsset := prev.AssetID == assetID
 
 	var files []string
-	err := filepath.WalkDir(srcDir, func(path string, d fs.DirEntry, err error) error {
+	visit := func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -75,9 +82,16 @@ func installPrivate(srcDir, dataDir, assetID string) (string, error) {
 			}
 		}
 		return placeFile(path, target)
-	})
-	if err != nil {
-		return "", err
+	}
+	if srcDir != "" {
+		if folders == nil {
+			folders = []string{""}
+		}
+		for _, folder := range folders {
+			if err := filepath.WalkDir(filepath.Join(srcDir, folder), visit); err != nil {
+				return err
+			}
+		}
 	}
 
 	// Files an older version placed that this one does not have.
@@ -97,15 +111,13 @@ func installPrivate(srcDir, dataDir, assetID string) (string, error) {
 	sort.Strings(files)
 	data, err := json.Marshal(installManifest{AssetID: assetID, Files: files})
 	if err != nil {
-		return "", err
+		return err
 	}
-	if err := writeFileAtomic(filepath.Join(dst, installMarker), data); err != nil {
-		return "", err
-	}
-	return dst, nil
+	return writeFileAtomic(filepath.Join(dst, installMarker), data)
 }
 
-// installMarker is the manifest's file name inside runtime/ (C7).
+// installMarker is the manifest's file name inside runtime/ (C7) and
+// inside each archive folder.
 const installMarker = ".yui-runtime.json"
 
 func readInstallManifest(dst string) (installManifest, error) {

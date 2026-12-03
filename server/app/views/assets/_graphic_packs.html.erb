@@ -1,0 +1,37 @@
+<% if !catalog %>
+  <small>Upload the <%= link_to "Cemu community graphic packs ZIP", "https://github.com/cemu-project/cemu_graphic_packs/releases/latest" %> as a runtime to find patches for this game.</small>
+<% elsif packs.empty? %>
+  <small>No graphic packs match this Wii U title in the uploaded catalog.</small>
+<% else %>
+  <% saved = Array(game.metadata["graphic_packs"]).index_by { |entry| entry["path"] } %>
+  <details class="asset-graphic-packs">
+    <summary>Graphic packs · <%= saved.size %> enabled</summary>
+    <%= form_with url: graphic_packs_account_asset_path(account, game), method: :patch, data: { turbo_frame: "_top" } do %>
+      <%= hidden_field_tag :catalog_id, catalog.id, id: nil %>
+      <small>Packs match the title ID. Some also need a specific game update or GPU. Changes apply on the next launch.</small>
+      <% if saved.any? && game.metadata["graphic_packs_asset"] != catalog.id.to_s %>
+        <small>A newer catalog is available. Review and save to switch to it.</small>
+      <% end %>
+      <% packs.each_with_index do |pack, index| %>
+        <% field = "packs[#{index}]" %>
+        <% current = saved[pack["path"]] %>
+        <% suggested = CemuGraphicPacks.suggested(pack) || {} %>
+        <fieldset>
+          <legend><%= pack["name"] %></legend>
+          <%= hidden_field_tag "#{field}[path]", pack["path"], id: nil %>
+          <label><%= check_box_tag "#{field}[enabled]", "1", current.present?, id: nil %> Enable</label>
+          <small><%= pack["description"] %><%= " · GPU: #{pack['vendor']}" if pack["vendor"] %></small>
+          <% pack["categories"].each_with_index do |category, number| %>
+            <% name = category["name"] %>
+            <% options = category["presets"].map { |preset| [ suggested[name] == preset ? "#{preset} (try on Intel iGPU)" : preset, preset ] } %>
+            <label class="field">
+              <span><%= name.presence || "Preset" %></span>
+              <%= select_tag "#{field}[presets][#{number}]", options_for_select(options, current&.dig("presets", name) || (current ? nil : suggested[name]) || category["default"]), id: nil %>
+            </label>
+          <% end %>
+        </fieldset>
+      <% end %>
+      <%= submit_tag "Save graphic packs", class: "button button--ghost button--small" %>
+    <% end %>
+  </details>
+<% end %>

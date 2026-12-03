@@ -197,6 +197,8 @@ function dolphinFiles(options = {}) {
 	const { servers, players, system } = dsuServers(pads, systemPad);
 	const dir = `${DOLPHIN_USER_DIR}/Config`;
 	const renderWindow = { ...DEFAULT_RENDER_WINDOW, ...options.window };
+	const gameId = /^[A-Z0-9]{6}$/.test(options.gameId ?? "") ? options.gameId : "";
+	const patch = gameId && typeof options.patchIni === "string" ? options.patchIni : "";
 
 	const dolphin = ini([
 		[
@@ -204,6 +206,7 @@ function dolphinFiles(options = {}) {
 			[
 				["WiimoteContinuousScanning", bool(false)],
 				["WiimoteControllerInterface", bool(false)],
+				...(gameId ? [["EnableCheats", bool(Boolean(patch))]] : []),
 			],
 		],
 		[
@@ -290,6 +293,8 @@ function dolphinFiles(options = {}) {
 		{ path: `${dir}/DSUClient.ini`, content: dsu },
 		{ path: `${dir}/WiimoteNew.ini`, content: wiimotes },
 		{ path: `${dir}/Hotkeys.ini`, content: hotkeys },
+		// Clear the managed patch on Off, since the same user directory is reused.
+		...(gameId ? [{ path: `${DOLPHIN_USER_DIR}/GameSettings/${gameId}.ini`, content: patch }] : []),
 	];
 }
 
@@ -302,6 +307,8 @@ const DOLPHIN_SAVES = [`${DOLPHIN_USER_DIR}/Wii/title`, `${DOLPHIN_USER_DIR}/GC`
 
 function dolphinArgs(options) {
 	const args = ["-u", `{{dataDir}}/${DOLPHIN_USER_DIR}`, "-b"];
+	if (options.spatialUpscaling) args.push("-C", "GFX.Enhancements.OutputResampling=5");
+	if (options.showPerformance) args.push("-C", "GFX.Settings.ShowFPS=True");
 	if (options.stateFor) {
 		args.push("-s", `{{dataDir}}/${DOLPHIN_USER_DIR}/StateSaves/${options.stateFor}.s01`);
 	}
@@ -319,7 +326,8 @@ function dolphinSpec(options) {
 	return {
 		runtime: String(options.runtime),
 		executable: DOLPHIN_EXECUTABLE,
-		args: dolphinArgs({ gameAsset: String(options.gameAsset), stateFor: options.stateFor }),
+		args: dolphinArgs(options),
+		...(options.losslessScaling ? { losslessScaling: options.losslessScaling, ...(options.losslessScalingSetup ? { losslessScalingSetup: true } : {}) } : {}),
 		files: dolphinFiles(options),
 		virtualPads: [0, 1, 2, 3],
 		audio: "speaker",
@@ -368,6 +376,11 @@ function selectGames(assets) {
 			platformLabel: PLATFORM_LABELS[platform],
 			gameId: typeof meta.game_id === "string" ? meta.game_id : "",
 			cover,
+			...(meta.spatial_upscaling === true ? { spatialUpscaling: true } : {}),
+			...(meta.show_performance === true ? { showPerformance: true } : {}),
+			...(meta.lossless_scaling_setup === true ? { losslessScalingSetup: true } : {}),
+			...(typeof meta.lossless_scaling === "string" ? { losslessScaling: meta.lossless_scaling } : {}),
+			...(typeof meta.dolphin_patch_ini === "string" && typeof meta.dolphin_patch_id === "string" ? { patchIni: meta.dolphin_patch_ini, patchId: meta.dolphin_patch_id } : {}),
 		});
 	}
 	games.sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));

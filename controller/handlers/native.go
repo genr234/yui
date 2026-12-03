@@ -123,17 +123,20 @@ func (a registryAssets) Asset(id string) (native.AssetInfo, bool) {
 }
 
 type nativeLaunchParams struct {
-	AppID       string               `json:"app_id"`
-	Runtime     string               `json:"runtime"`
-	Executable  string               `json:"executable"`
-	Args        []string             `json:"args"`
-	Files       []native.ConfigFile  `json:"files"`
-	VirtualPads []int                `json:"virtual_pads"`
-	Audio       string               `json:"audio"`
-	Saves       []string             `json:"saves"`
-	Window      *native.WindowSpec   `json:"window"`
-	Install     string               `json:"install"`
-	Surfaces    []nativeSurfaceParam `json:"surfaces"`
+	AppID                string               `json:"app_id"`
+	Runtime              string               `json:"runtime"`
+	Executable           string               `json:"executable"`
+	Args                 []string             `json:"args"`
+	Files                []native.ConfigFile  `json:"files"`
+	VirtualPads          []int                `json:"virtual_pads"`
+	Audio                string               `json:"audio"`
+	Saves                []string             `json:"saves"`
+	Window               *native.WindowSpec   `json:"window"`
+	Install              string               `json:"install"`
+	Archives             []native.ArchiveSpec `json:"archives"`
+	LosslessScaling      string               `json:"lossless_scaling"`
+	LosslessScalingSetup bool                 `json:"lossless_scaling_setup"`
+	Surfaces             []nativeSurfaceParam `json:"surfaces"`
 }
 
 // nativeSurfaceParam is one entry of native.launch `surfaces` (contract C3).
@@ -169,18 +172,21 @@ func (NativeLaunchCommand) Handle(r *Registry, params json.RawMessage) (any, err
 	}
 	scope := r.snapshotConfig().ActiveAccountID
 	st, err := r.Native().Launch(native.Spec{
-		AppID:       p.AppID,
-		Scope:       nativeScope(scope),
-		Runtime:     p.Runtime,
-		Executable:  p.Executable,
-		Args:        p.Args,
-		Files:       p.Files,
-		VirtualPads: p.VirtualPads,
-		Audio:       p.Audio,
-		Saves:       p.Saves,
-		Window:      p.Window,
-		Install:     p.Install,
-		Surfaces:    surfaces,
+		AppID:                p.AppID,
+		Scope:                nativeScope(scope),
+		Runtime:              p.Runtime,
+		Executable:           p.Executable,
+		Args:                 p.Args,
+		Files:                p.Files,
+		VirtualPads:          p.VirtualPads,
+		Audio:                p.Audio,
+		Saves:                p.Saves,
+		Window:               p.Window,
+		Install:              p.Install,
+		Archives:             p.Archives,
+		LosslessScaling:      p.LosslessScaling,
+		LosslessScalingSetup: p.LosslessScalingSetup,
+		Surfaces:             surfaces,
 	})
 	if err != nil {
 		return nil, err

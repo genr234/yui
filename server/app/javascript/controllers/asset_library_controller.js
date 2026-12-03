@@ -19,6 +19,11 @@ export default class extends Controller {
     if (!frame) return
 
     clearTimeout(this.timer)
+    // Keep unsaved pack choices while the library polls kiosk sync progress.
+    if (frame.querySelector(".asset-graphic-packs[open]")) {
+      this.timer = setTimeout(() => this.refresh(), this.intervalValue)
+      return
+    }
     if (frame.getAttribute("src")) {
       frame.reload()
     } else {

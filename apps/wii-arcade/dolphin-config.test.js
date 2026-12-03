@@ -21,6 +21,22 @@ function golden(name, actual) {
 const pads = ["127.0.0.1:26760/0", "127.0.0.1:26760/1", "127.0.0.1:26760/2", "127.0.0.1:26760/3"];
 const systemPad = "127.0.0.1:26761/0";
 
+test("applies per-disc Gecko codes and the output graphics options", () => {
+	const patchIni = "[Gecko]\n$Demo\n04000000 00000000\n[Gecko_Enabled]\n$Demo\n";
+	const options = { runtime: "1", gameAsset: "2", gameId: "RMCE01" };
+	const spec = config.dolphinSpec({ ...options, patchIni, spatialUpscaling: true, losslessScaling: "3", losslessScalingSetup: true, showPerformance: true });
+	expect(spec.files).toContainEqual({ path: "User/GameSettings/RMCE01.ini", content: patchIni });
+	expect(spec.files[0].content).toContain("EnableCheats = True");
+	expect(spec.args).toContain("GFX.Enhancements.OutputResampling=5");
+	expect(spec.losslessScaling).toBe("3");
+	expect(spec.losslessScalingSetup).toBe(true);
+	expect(spec.args).toContain("GFX.Settings.ShowFPS=True");
+	const off = config.dolphinSpec(options);
+	expect(off.args).not.toContain("GFX.Settings.ShowFPS=True");
+	expect(off.files).toContainEqual({ path: "User/GameSettings/RMCE01.ini", content: "" });
+	expect(off.files[0].content).toContain("EnableCheats = False");
+});
+
 describe("dolphin config golden files", () => {
 	const files = config.dolphinFiles({ pads, systemPad });
 	const byPath = Object.fromEntries(files.map((f) => [f.path, f.content]));

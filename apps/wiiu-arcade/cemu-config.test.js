@@ -92,6 +92,34 @@ describe("cemu config golden files", () => {
 });
 
 describe("cemu spec", () => {
+	test("keeps the GamePad surface when using a windowed scaler", () => {
+		const spec = config.cemuSpec({ runtime: "7", gameAsset: "12", spatialUpscaling: true, losslessScaling: "31", losslessScalingSetup: true, showPerformance: true });
+		expect(spec.losslessScaling).toBe("31");
+		expect(spec.losslessScalingSetup).toBe(true);
+		expect(spec.args).not.toContain("-f");
+		expect(spec.window).toEqual({ aspect: "16:9", align: "center" });
+		expect(spec.surfaces[0].id).toBe("second-screen");
+		expect(spec.files[0].content).toContain("<UpscaleFilter>1</UpscaleFilter>");
+		expect(spec.files[0].content).toMatch(/<Overlay>\s*<Position>1<\/Position>\s*<FPS>true<\/FPS>/);
+	});
+
+	test("mounts only selected packs and writes matching Cemu entries", () => {
+		const options = { runtime: "7", gameAsset: "12", graphicPacksAsset: "32", graphicPacks: [
+			{ path: "Game/Resolution", presets: { "": "960x540" } },
+			{ path: "Game & Effects/Graphics", presets: { Shadows: "Low & simple" } },
+		] };
+		const configPath = "runtime/portable/graphicPacks/yui";
+		const spec = config.cemuSpec(options);
+		expect(spec.archives).toEqual([{ asset: "32", path: configPath, folders: ["Game/Resolution", "Game & Effects/Graphics"] }]);
+		expect(spec.files[0].content).toContain('<Entry filename="graphicPacks/yui/Game/Resolution/rules.txt">');
+		expect(spec.files[0].content).toContain("<preset>960x540</preset>");
+		expect(spec.files[0].content).toContain('<Entry filename="graphicPacks/yui/Game &amp; Effects/Graphics/rules.txt">');
+		expect(spec.files[0].content).toContain("<category>Shadows</category>\n\t\t\t\t<preset>Low &amp; simple</preset>");
+		const unavailable = config.cemuSpec({ ...options, graphicPacksAsset: undefined });
+		expect(unavailable.archives).toEqual([{ path: configPath }]);
+		expect(unavailable.files[0].content).not.toContain("<GraphicPack>");
+	});
+
 	test("private install, WUA path, surface and saves", () => {
 		const spec = config.cemuSpec({ runtime: "7", gameAsset: "12", pads });
 		expect(spec.runtime).toBe("7");

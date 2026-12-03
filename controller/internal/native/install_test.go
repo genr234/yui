@@ -178,6 +178,85 @@ func TestLaunchPrivateInstallRunsFromDataDir(t *testing.T) {
 	rig.mgr.Stop("", false)
 }
 
+func TestLaunchPlacesArchivesInsidePrivateInstall(t *testing.T) {
+	rig := newRig(t, "wait")
+	assets := rig.mgr.cfg.Assets.(fakeAssets)
+	addPacks := func(id, version string, entries []fixtureEntry) {
+		path := filepath.Join(rig.root, id+".zip")
+		writeZip(t, path, entries)
+		assets[id] = AssetInfo{ID: id, Kind: AssetKindRuntime, Path: path, Metadata: []byte(`{"runtime":"packs","version":"` + version + `"}`)}
+	}
+	addPacks("packs1", "1", []fixtureEntry{{name: "Keep/rules.txt", body: "v1"}, {name: "Old/rules.txt", body: "old"}})
+	addPacks("packs2", "2", []fixtureEntry{{name: "Keep/rules.txt", body: "v2"}, {name: "Other/rules.txt", body: "not selected"}})
+
+	dataDir := filepath.Join(rig.root, "data", "account-1", "dev.example.arcade")
+	packsDir := filepath.Join(dataDir, "runtime", "portable", "graphicPacks", "yui")
+	launch := func(asset string, folders ...string) {
+		t.Helper()
+		spec := baseSpec()
+		spec.Install = InstallPrivate
+		spec.Archives = []ArchiveSpec{{Asset: asset, Path: "runtime/portable/graphicPacks/yui", Folders: folders}}
+		if _, err := rig.mgr.Launch(spec); err != nil {
+			t.Fatal(err)
+		}
+		if asset != "" && !rig.mgr.InUse(asset) {
+			t.Fatalf("archive %s not reported in use", asset)
+		}
+	}
+
+	launch("packs1")
+	if readFile(t, filepath.Join(packsDir, "Keep", "rules.txt")) != "v1" || readFile(t, filepath.Join(packsDir, "Old", "rules.txt")) != "old" {
+		t.Fatal("archive files not placed")
+	}
+	rig.mgr.Stop("", true)
+	// A file the program wrote beside the packs survives a newer archive.
+	writeTree(t, packsDir, map[string]string{"Keep/cache.bin": "mine"})
+
+	launch("packs2", "Keep")
+	if readFile(t, filepath.Join(packsDir, "Keep", "rules.txt")) != "v2" {
+		t.Fatal("newer archive did not replace the file")
+	}
+	if _, err := os.Stat(filepath.Join(packsDir, "Old", "rules.txt")); !os.IsNotExist(err) {
+		t.Fatalf("file only the older archive had was kept: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(packsDir, "Other", "rules.txt")); !os.IsNotExist(err) {
+		t.Fatalf("unselected pack was installed: %v", err)
+	}
+	rig.mgr.Stop("", true)
+	launch("")
+	if _, err := os.Stat(filepath.Join(packsDir, "Keep", "rules.txt")); !os.IsNotExist(err) {
+		t.Fatalf("previously selected pack was kept: %v", err)
+	}
+	if readFile(t, filepath.Join(packsDir, "Keep", "cache.bin")) != "mine" {
+		t.Fatal("program file removed")
+	}
+	// The private install itself is intact.
+	if _, err := os.Stat(filepath.Join(dataDir, "runtime", "bin", "game.exe")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPrepareLosslessScaling(t *testing.T) {
+	rig := newRig(t, "wait")
+	assets := rig.mgr.cfg.Assets.(fakeAssets)
+	path := filepath.Join(rig.root, "scaler.zip")
+	writeZip(t, path, []fixtureEntry{{name: "LosslessScaling.exe", body: "fake"}})
+	assets["scaler"] = AssetInfo{ID: "scaler", Kind: AssetKindRuntime, Path: path, Metadata: []byte(`{"runtime":"lossless-scaling","version":"1"}`)}
+	if _, err := rig.mgr.prepareLosslessScaling("rt1", false); err == nil {
+		t.Fatal("accepted the emulator as the scaler")
+	}
+	cmd, err := rig.mgr.prepareLosslessScaling("scaler", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rig.rec.exe != filepath.Join(cmd.Dir, "LosslessScaling.exe") || strings.Join(rig.rec.args, " ") != "-StartMinimized" {
+		t.Fatalf("command = %q %q in %q", rig.rec.exe, rig.rec.args, cmd.Dir)
+	}
+	if _, err := rig.mgr.prepareLosslessScaling("scaler", true); err != nil || len(rig.rec.args) != 0 {
+		t.Fatalf("setup must open without -StartMinimized: %q, %v", rig.rec.args, err)
+	}
+}
+
 func TestLaunchPrivateInstallAcceptsBareExecutable(t *testing.T) {
 	rig := newRig(t, "wait")
 	spec := baseSpec()
@@ -208,6 +287,7 @@ func TestNormalizeSpecInstallAndSurfaces(t *testing.T) {
 		t.Fatalf("default install = %q", s.Install)
 	}
 	ok(func(s *Spec) { s.Install = "private" })
+	ok(func(s *Spec) { s.Archives = []ArchiveSpec{{Asset: "p", Path: "runtime/portable/graphicPacks/yui"}} })
 	ok(func(s *Spec) {
 		s.Surfaces = []SurfaceSpec{
 			{ID: "second-screen", Title: "(?i)pad", Hidden: true, Width: 854, Height: 480},
@@ -217,7 +297,19 @@ func TestNormalizeSpecInstallAndSurfaces(t *testing.T) {
 
 	long := strings.Repeat("a", 201)
 	bad := map[string]func(*Spec){
-		"install must be": func(s *Spec) { s.Install = "global" },
+		"install must be":     func(s *Spec) { s.Install = "global" },
+		"archive in runtime/": func(s *Spec) { s.Archives = []ArchiveSpec{{Asset: "p", Path: "runtime"}} },
+		"archive escapes":     func(s *Spec) { s.Archives = []ArchiveSpec{{Asset: "p", Path: "../x"}} },
+		"archive no path":     func(s *Spec) { s.Archives = []ArchiveSpec{{Asset: "p", Path: ""}} },
+		"archive source escapes": func(s *Spec) {
+			s.Archives = []ArchiveSpec{{Asset: "p", Path: "x", Folders: []string{"../y"}}}
+		},
+		"archive twice": func(s *Spec) {
+			s.Archives = []ArchiveSpec{{Asset: "p", Path: "x/y"}, {Asset: "q", Path: "x\\y"}}
+		},
+		"too many archives": func(s *Spec) {
+			s.Archives = []ArchiveSpec{{Asset: "p", Path: "a"}, {Asset: "p", Path: "b"}, {Asset: "p", Path: "c"}, {Asset: "p", Path: "d"}, {Asset: "p", Path: "e"}}
+		},
 		"at most 2 surfaces": func(s *Spec) {
 			s.Surfaces = []SurfaceSpec{{ID: "a", Title: "x"}, {ID: "b", Title: "x"}, {ID: "c", Title: "x"}}
 		},

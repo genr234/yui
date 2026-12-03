@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -76,8 +77,9 @@ func ParseAspect(s string) (float64, error) {
 
 // WindowSpec is the placement a program asked for.
 type WindowSpec struct {
-	Aspect Aspect `json:"aspect"`
-	Align  string `json:"align,omitempty"`
+	Aspect Aspect           `json:"aspect"`
+	Align  string           `json:"align,omitempty"`
+	skip   []*regexp.Regexp // session surfaces, not the game window
 }
 
 func normalizeWindow(w *WindowSpec) error {
