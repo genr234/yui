@@ -25,3 +25,6 @@ production:
   release_stale_players:
     class: ReleaseStalePlayersJob
     schedule: every minute
+  purge_shares:
+    class: PurgeSharesJob
+    schedule: every hour at minute 37

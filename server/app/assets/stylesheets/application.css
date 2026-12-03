@@ -421,6 +421,27 @@ input[type="submit"].button:disabled { cursor: not-allowed; opacity: 0.5; filter
   color: var(--muted);
 }
 
+.share-list li > span:not(.share-list__thumb) {
+  flex: 1;
+  min-width: 0;
+}
+
+.share-list__thumb {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: #000;
+}
+
+.share-list__thumb--clip {
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 1.4rem;
+}
+
 .collection-tree li {
   display: block;
 }

@@ -1,0 +1,64 @@
+<%
+  title = @share.clip? ? "A clip from Yui" : "A snapshot from Yui"
+  by = @share.player_name.presence
+  description = [ by && "Shared by #{by}", @share.kiosk.name.presence && "on #{@share.kiosk.name}" ].compact.join(" ").presence || "Shared from a Yui kiosk"
+  media_url = share_media_url(@share.token)
+%>
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="robots" content="noindex">
+    <meta name="referrer" content="no-referrer">
+    <title><%= title %></title>
+    <meta name="description" content="<%= description %>">
+    <meta property="og:title" content="<%= title %>">
+    <meta property="og:description" content="<%= description %>">
+    <meta property="og:url" content="<%= share_url(@share.token) %>">
+    <meta property="og:site_name" content="Yui">
+    <% if @share.clip? %>
+      <meta property="og:type" content="video.other">
+      <meta property="og:video" content="<%= media_url %>">
+      <meta property="og:video:type" content="video/mp4">
+      <% if @share.width && @share.height %>
+        <meta property="og:video:width" content="<%= @share.width %>">
+        <meta property="og:video:height" content="<%= @share.height %>">
+      <% end %>
+      <meta name="twitter:card" content="player">
+    <% else %>
+      <meta property="og:type" content="website">
+      <meta property="og:image" content="<%= media_url %>">
+      <meta property="og:image:type" content="image/jpeg">
+      <% if @share.width && @share.height %>
+        <meta property="og:image:width" content="<%= @share.width %>">
+        <meta property="og:image:height" content="<%= @share.height %>">
+      <% end %>
+      <meta name="twitter:card" content="summary_large_image">
+      <meta name="twitter:image" content="<%= media_url %>">
+    <% end %>
+    <link rel="icon" href="/icon.png" type="image/png">
+    <%= stylesheet_link_tag "share" %>
+  </head>
+  <body>
+    <main class="share">
+      <figure class="share__media">
+        <% if @share.clip? %>
+          <video src="<%= media_url %>" controls autoplay muted loop playsinline preload="metadata"
+            <% if @share.width && @share.height %>width="<%= @share.width %>" height="<%= @share.height %>"<% end %>></video>
+        <% else %>
+          <img src="<%= media_url %>" alt="<%= title %>"
+            <% if @share.width && @share.height %>width="<%= @share.width %>" height="<%= @share.height %>"<% end %>>
+        <% end %>
+      </figure>
+      <div class="share__meta">
+        <p class="share__by"><%= description %></p>
+        <p class="share__when">
+          <time datetime="<%= @share.created_at.iso8601 %>"><%= @share.created_at.utc.strftime("%-d %b %Y") %></time>
+          · link works until <time datetime="<%= @share.expires_at.iso8601 %>"><%= @share.expires_at.utc.strftime("%-d %b") %></time>
+        </p>
+        <a class="share__download" href="<%= share_download_path(@share.token) %>" download>Download</a>
+      </div>
+    </main>
+  </body>
+</html>

@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte'
   import Icon from './Icon.svelte'
   import { canShareFile, snapFileName } from './platform/snap'
+  import ShareLink from './ShareLink.svelte'
 
   /** The picture to show (a data: URL for the <img>, the Blob for Save and Share), or null. */
   export let card: { url: string; blob: Blob; w?: number; h?: number } | null = null
@@ -13,6 +14,8 @@
   /** Seconds of video the kiosk has before this moment; 0 hides "Make a clip". */
   export let clipSecs = 0
   export let onClip: () => void = () => {}
+  /** The session code, for "Get a link"; '' hides it (links off, or no server). */
+  export let shareCode = ''
 
   let name = snapFileName()
   let canShare = false
@@ -66,6 +69,7 @@
         <button class="secondary" type="button" on:click={save}>Save</button>
         {#if canShare}<button class="primary" type="button" disabled={shareBusy} on:click={share}>Share</button>{/if}
       </div>
+      {#if shareCode}<ShareLink code={shareCode} blob={card.blob} meta={{ kind: 'photo', w: card.w, h: card.h }} />{/if}
       {#if clipSecs > 0}
         <button class="secondary clip" type="button" on:click={onClip}>
           <Icon name="play" size={18} /> Make a clip of the last {Math.min(clipSecs, 30)}s
@@ -111,6 +115,7 @@
     width: 100%;
     max-width: 380px;
     max-height: 100%;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 12px;

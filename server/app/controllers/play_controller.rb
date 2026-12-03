@@ -71,6 +71,8 @@ class PlayController < ActionController::Base
       kiosk_name: @play_session.kiosk.name,
       lobby_open: true,
       player: player&.as_player_json,
+      # Players may put snapshots and clips online at a link (Play::SharesController).
+      shares: @play_session.kiosk.account.shares_enabled?,
       colors_taken: @play_session.players.active.where.not(id: player&.id).distinct.pluck(:color)
     }
   end

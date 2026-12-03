@@ -154,7 +154,7 @@
     <pre class="log">{log.join('\n') || 'no events yet'}</pre>
   </div>
 {:else if screen === 'joined' && player && code}
-  <Pad {code} {player} {accountName} kioskName={info?.kiosk_name ?? ''} onEnd={(s) => {
+  <Pad {code} {player} {accountName} kioskName={info?.kiosk_name ?? ''} shares={info?.shares === true} onEnd={(s) => {
       if (s === 'ended' && !simSlot) forgetCode(code)
       screen = s
     }} />

@@ -1,0 +1,95 @@
+/* Public page for a shared snapshot or clip (/s/:token). */
+:root {
+  color-scheme: light dark;
+  --share-bg: #f4f1ea;
+  --share-ink: #1d1b18;
+  --share-muted: #6b665d;
+  --share-line: #d9d3c6;
+  --share-accent: #1f7ae0;
+  --share-accent-ink: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --share-bg: #141311;
+    --share-ink: #f1ede4;
+    --share-muted: #a49e92;
+    --share-line: #34312b;
+    --share-accent: #4ea2ff;
+    --share-accent-ink: #0b1420;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--share-bg);
+  color: var(--share-ink);
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.share {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  max-width: 960px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 24px 16px;
+  justify-content: center;
+}
+.share__media {
+  width: 100%;
+  margin: 0;
+  display: flex;
+  justify-content: center;
+}
+.share__media img,
+.share__media video {
+  display: block;
+  max-width: 100%;
+  max-height: 78vh;
+  width: auto;
+  height: auto;
+  border-radius: 14px;
+  border: 1px solid var(--share-line);
+  background: #000;
+}
+.share__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  text-align: center;
+}
+.share__meta p {
+  margin: 0;
+}
+.share__by {
+  font-weight: 700;
+}
+.share__when {
+  color: var(--share-muted);
+  font-size: 0.9rem;
+}
+.share__download {
+  display: inline-block;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--share-accent);
+  color: var(--share-accent-ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+.share--gone h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+.share--gone p {
+  margin: 0;
+  color: var(--share-muted);
+  text-align: center;
+}

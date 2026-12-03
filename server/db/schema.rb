@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_27_000100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_03_000100) do
   create_table "account_state_records", force: :cascade do |t|
     t.integer "account_id", null: false
     t.string "collection", null: false
@@ -31,6 +31,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_000100) do
     t.datetime "operations_cleared_at"
     t.string "profile_image_url"
     t.datetime "updated_at", null: false
+    t.boolean "shares_enabled", default: true, null: false
   end
 
   create_table "active_storage_attachments", force: :cascade do |t|
@@ -292,6 +293,33 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_000100) do
     t.index ["account_id"], name: "index_profile_grants_on_account_id"
   end
 
+  create_table "shares", force: :cascade do |t|
+    t.integer "account_id", null: false
+    t.integer "kiosk_id", null: false
+    t.integer "play_session_id"
+    t.integer "player_id"
+    t.string "token", null: false
+    t.string "kind", null: false
+    t.string "content_type", null: false
+    t.string "status", default: "uploading", null: false
+    t.bigint "byte_size", null: false
+    t.bigint "received_bytes", default: 0, null: false
+    t.integer "width"
+    t.integer "height"
+    t.float "secs"
+    t.string "player_name"
+    t.datetime "expires_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_shares_on_account_id"
+    t.index ["expires_at"], name: "index_shares_on_expires_at"
+    t.index ["kiosk_id", "status", "updated_at"], name: "index_shares_on_kiosk_id_and_status_and_updated_at"
+    t.index ["kiosk_id"], name: "index_shares_on_kiosk_id"
+    t.index ["play_session_id"], name: "index_shares_on_play_session_id"
+    t.index ["player_id"], name: "index_shares_on_player_id"
+    t.index ["token"], name: "index_shares_on_token", unique: true
+  end
+
   create_table "users", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.string "name", null: false
@@ -324,4 +352,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_000100) do
   add_foreign_key "players", "phone_links"
   add_foreign_key "players", "play_sessions"
   add_foreign_key "profile_grants", "accounts"
+  add_foreign_key "shares", "accounts"
+  add_foreign_key "shares", "kiosks"
+  add_foreign_key "shares", "play_sessions", on_delete: :nullify
+  add_foreign_key "shares", "players", on_delete: :nullify
 end

@@ -1,0 +1,31 @@
+<section id="shares" class="project-section" aria-label="Shared links">
+  <article class="project-cell project-cell--full">
+    <h2>Shared Links</h2>
+    <% if !account.shares_enabled? %>
+      <p>Players can't put snapshots and clips online. Turn it on in <%= link_to "account settings", edit_account_path(account) %>.</p>
+    <% end %>
+    <% if shares.any? %>
+      <ul class="plain-list share-list">
+        <% shares.each do |share| %>
+          <li>
+            <% if share.photo? %>
+              <%= image_tag share_media_path(share.token), class: "share-list__thumb", alt: "", loading: "lazy", width: 64, height: 64 %>
+            <% else %>
+              <span class="share-list__thumb share-list__thumb--clip" aria-hidden="true">▶</span>
+            <% end %>
+            <span>
+              <strong><%= link_to (share.clip? ? "Clip" : "Snapshot"), share_path(share.token), target: "_blank", rel: "noopener" %><%= " by #{share.player_name}" if share.player_name.present? %></strong>
+              <small>
+                <%= share.kiosk.name %> · <%= time_ago_in_words(share.created_at) %> ago · <%= number_to_human_size(share.byte_size) %> · expires in <%= distance_of_time_in_words(Time.current, share.expires_at) %>
+              </small>
+            </span>
+            <%= button_to "Take down", account_share_path(account, share.token), method: :delete, class: "button button--ghost",
+              form: { data: { turbo_confirm: "Take this link down? Anyone who has it will see that it expired." } } %>
+          </li>
+        <% end %>
+      </ul>
+    <% elsif account.shares_enabled? %>
+      <p>Snapshots and clips players put online show up here.</p>
+    <% end %>
+  </article>
+</section>

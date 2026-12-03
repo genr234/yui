@@ -7,6 +7,8 @@ export interface SessionInfo {
   colors_taken: string[]
   /** The phone's linked Yui account, when it has one (plan 10). */
   account_name?: string | null
+  /** Players may put snapshots and clips online at a link. */
+  shares?: boolean
 }
 
 export interface AccountState {

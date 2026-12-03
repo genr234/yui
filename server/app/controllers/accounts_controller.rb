@@ -39,6 +39,7 @@ class AccountsController < ApplicationController
     @state_records = @account.account_state_records.order(:collection, :record_id)
     @assets = @account.assets.includes(:kiosk_assets).order(created_at: :desc)
     @linked_accounts = @account.linked_accounts.order(:label)
+    @shares = @account.shares.live.includes(:kiosk, media_attachment: :blob).order(created_at: :desc).limit(60)
     @operations = @account.kiosk_operations
       .then { |scope| @account.operations_cleared_at.present? ? scope.where("kiosk_operations.created_at > ?", @account.operations_cleared_at) : scope }
       .order(server_seq: :desc)
@@ -72,7 +73,7 @@ class AccountsController < ApplicationController
   end
 
   def account_params
-    params.require(:account).permit(:name, :profile_image_url, :profile_image)
+    params.require(:account).permit(:name, :profile_image_url, :profile_image, :shares_enabled)
   end
 
   def remove_profile_image?

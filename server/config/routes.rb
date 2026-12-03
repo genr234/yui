@@ -21,6 +21,7 @@ Rails.application.routes.draw do
     end
     resources :pairing_codes, only: [ :create ]
     resources :phone_links, only: [ :create, :destroy ]
+    resources :shares, only: [ :destroy ], controller: :account_shares
     resources :kiosk_commands, only: [ :create ]
     resources :kiosks, only: [ :show ] do
       member do
@@ -86,6 +87,19 @@ Rails.application.routes.draw do
     post "profile_grants", to: "play/accounts#grant", as: :play_profile_grants
     delete "profile_grants/:app_id", to: "play/accounts#revoke_grant", as: :play_profile_grant,
       constraints: { app_id: /[A-Za-z0-9._-]+/ }, format: false
+    # Shared links for snapshots and clips, uploaded by the phone in paced chunks.
+    post "shares", to: "play/shares#create", as: :play_shares
+    scope "shares/:token", constraints: { token: /[A-Za-z0-9_-]{16}/ }, format: false do
+      get "/", to: "play/shares#show", as: :play_share
+      put "/", to: "play/shares#append"
+      delete "/", to: "play/shares#destroy"
+    end
+  end
+  # Public pages for shared snapshots and clips.
+  scope "s/:token", constraints: { token: /[A-Za-z0-9_-]{16}/ }, format: false do
+    get "/", to: "shares#show", as: :share
+    get "media", to: "share_media#show", as: :share_media
+    get "download", to: "share_media#download", as: :share_download
   end
   # Anything else under /play (a mistyped code, an old link): the start page.
   get "play/*rest", to: "play#elsewhere", format: false

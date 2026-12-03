@@ -3,6 +3,7 @@
   import type { ClipLayout } from '@yui/protocol'
   import Icon from './Icon.svelte'
   import { canShareFile } from './platform/snap'
+  import ShareLink from './ShareLink.svelte'
   import { CLIP_LENGTHS, clipFileName, defaultClipLength, type ClipReadyInfo, type ClipVideo } from './platform/clip'
 
   /**
@@ -13,6 +14,8 @@
     null
   export let onMake: (opts: { secs: number; camera: boolean; layout: ClipLayout }) => void = () => {}
   export let onClose: () => void = () => {}
+  /** The session code, for "Get a link"; '' hides it (links off, or no server). */
+  export let shareCode = ''
 
   // ------------------------------------------------------------ options
   let secs = 20
@@ -132,6 +135,7 @@
           <button class="secondary" type="button" on:click={save}>Save</button>
           {#if canShare}<button class="primary" type="button" disabled={shareBusy} on:click={share}>Share</button>{/if}
         </div>
+        {#if shareCode}<ShareLink code={shareCode} blob={view.clip.blob} meta={{ kind: 'clip', w: view.clip.w, h: view.clip.h, secs: view.clip.secs }} />{/if}
         <button class="close" type="button" on:click={onClose}><Icon name="cross" size={16} /> Close</button>
       {/if}
     </div>

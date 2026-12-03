@@ -36,6 +36,7 @@ class Player < ApplicationRecord
   # Set while the player plays as a Yui account (plan 10); never sent to the kiosk.
   belongs_to :account, optional: true
   belongs_to :phone_link, optional: true
+  has_many :shares, dependent: :nullify
 
   scope :active, -> { where(kicked_at: nil) }
 

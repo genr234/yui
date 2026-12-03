@@ -1,5 +1,6 @@
 class Kiosk < ApplicationRecord
   belongs_to :account
+  has_many :shares, dependent: :destroy
   has_many :kiosk_commands, dependent: :destroy
   has_many :kiosk_operations, dependent: :nullify
 

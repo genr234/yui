@@ -39,6 +39,11 @@
         <%= form.url_field :profile_image_url, placeholder: "https://example.com/avatar.jpg" %>
       </label>
 
+      <label class="check-field">
+        <%= form.check_box :shares_enabled %>
+        <span>Players can put snapshots and clips online at a shareable link (kept for <%= Share::LIFETIME.inspect %>)</span>
+      </label>
+
       <div class="form-actions">
         <%= form.submit "Save account", class: "button button--primary" %>
       </div>

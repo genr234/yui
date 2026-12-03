@@ -23,5 +23,11 @@ module Server
     #
     # config.time_zone = "Central Time (US & Canada)"
     # config.eager_load_paths << Rails.root.join("extras")
+
+    # Shared clips (/s/:token/media) play in a <video> on the share page.
+    config.active_storage.content_types_allowed_inline = %w[
+      image/webp image/avif image/png image/gif image/jpeg image/tiff image/bmp
+      image/vnd.adobe.photoshop image/vnd.microsoft.icon application/pdf video/mp4
+    ]
   end
 end

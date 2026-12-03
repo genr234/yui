@@ -65,6 +65,8 @@
   let idleLeft = 0
   /** The Yui account linked to this phone, if any (plan 10). */
   export let accountName: string | null = null
+  /** Players may put snapshots and clips online at a link (the account's choice). */
+  export let shares = false
   /** Local layout preview (dev `?demo=layout`): no session, events go to `onDemoEvent`. */
   export let demoTree: Node | null = null
   export let onDemoEvent: (line: string) => void = () => {}
@@ -883,8 +885,16 @@
     {/if}
   </main>
 
-  <ClipSheet view={clipView} onMake={makeClip} onClose={closeClip} />
-  <SnapOverlay card={snapCard} toast={snapToast} flash={snapFlash} clipSecs={clipInfo ? clipInfo.secs : 0} onClip={openClip} onClose={() => (snapCard = null)} />
+  <ClipSheet view={clipView} onMake={makeClip} onClose={closeClip} shareCode={shares && !demoTree ? code : ''} />
+  <SnapOverlay
+    card={snapCard}
+    toast={snapToast}
+    flash={snapFlash}
+    clipSecs={clipInfo ? clipInfo.secs : 0}
+    onClip={openClip}
+    onClose={() => (snapCard = null)}
+    shareCode={shares && !demoTree ? code : ''}
+  />
 
   {#if homeOpen}
     <HomeSheet
