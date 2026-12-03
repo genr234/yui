@@ -660,3 +660,615 @@
 		padding: 16px 22px 16px;
 	}
 }
+
+/* Saved sessions: "Pick up where you left off" row (sdk/sessions.ts). */
+.saved-row {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	flex: 0 0 auto;
+}
+
+.saved-row-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.saved-row-head h2 {
+	margin: 0;
+	color: var(--yui-ink);
+	font-size: 20px;
+	font-weight: 700;
+}
+
+.saved-scan {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	height: 40px;
+	padding: 0 14px;
+	border: 1px solid var(--yui-line);
+	border-bottom-width: var(--yui-lip);
+	border-radius: var(--yui-radius-control);
+	color: var(--yui-ink);
+	background: var(--yui-surface);
+	font: inherit;
+	font-size: 14px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.saved-notice {
+	margin: 0;
+	padding: 8px 12px;
+	border-radius: var(--yui-radius-control);
+	color: #8a2a2a;
+	background: #fdecec;
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.saved-cards {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 16px;
+}
+
+.saved-card {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	min-width: 0;
+	padding: 12px 14px;
+	border: 1px solid var(--yui-line);
+	border-bottom-width: var(--yui-lip);
+	border-radius: var(--yui-radius-card);
+	color: var(--yui-ink);
+	background: var(--yui-surface);
+	box-shadow: var(--yui-shadow-card);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	transition: transform var(--yui-press) var(--yui-ease-out);
+}
+
+.saved-card:active {
+	transform: translateY(2px);
+}
+
+.saved-art {
+	display: grid;
+	place-items: center;
+	flex: 0 0 auto;
+	width: 64px;
+	height: 64px;
+	overflow: hidden;
+	border-radius: var(--yui-radius-badge);
+	background: #e8eff7;
+}
+
+.saved-art img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.saved-text {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+
+.saved-text strong,
+.saved-text > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.saved-text strong {
+	font-size: 16px;
+}
+
+.saved-text > span {
+	color: var(--yui-muted);
+	font-size: 13px;
+}
+
+.saved-party {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.saved-faces {
+	display: flex;
+	flex: 0 0 auto;
+}
+
+.saved-face {
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	margin-left: -6px;
+	overflow: hidden;
+	border: 2px solid var(--yui-surface);
+	border-radius: 50%;
+	color: #fff;
+	background: var(--seat);
+	font-size: 12px;
+	font-weight: 800;
+}
+
+.saved-face:first-child {
+	margin-left: 0;
+}
+
+.saved-names {
+	overflow: hidden;
+	color: var(--yui-ink-2);
+	font-size: 13px;
+	font-weight: 650;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* "Welcome back": over the app while a saved session gathers its players. */
+.simple-app-host.restoring {
+	position: relative;
+	overflow: hidden;
+}
+
+.restore-screen {
+	position: absolute;
+	inset: 0;
+	z-index: 20;
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+	padding: 28px 28px 24px;
+	overflow: auto;
+	color: var(--yui-chrome-fg);
+	background: var(--yui-chrome);
+}
+
+.restore-head {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.restore-eyebrow {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--yui-blue-soft);
+	font-size: 13px;
+	font-weight: 700;
+	letter-spacing: 1.6px;
+}
+
+.restore-head h1 {
+	margin: 0;
+	font-size: 44px;
+	font-weight: 700;
+	line-height: 1.05;
+}
+
+.restore-head p,
+.restore-lede {
+	margin: 0;
+	color: var(--yui-chrome-soft);
+	font-size: 16px;
+}
+
+.restore-tickets {
+	display: grid;
+	/* Four players fit in one row; more wrap into rows of the same width. */
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+	gap: 16px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.restore-tickets--many {
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+}
+
+/* One ticket stub per player, in the player's colour. */
+.restore-ticket {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	border-radius: var(--yui-radius-hero);
+	color: var(--yui-ink);
+	background: var(--yui-surface);
+	box-shadow: 0 var(--yui-lip) 0 color-mix(in srgb, var(--seat), #000 30%), 0 16px 30px rgba(0, 0, 0, 0.3);
+	transition: transform 260ms var(--yui-ease-out);
+}
+
+.restore-ticket.back {
+	transform: translateY(-4px);
+}
+
+.restore-ticket-band {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 14px;
+	color: #fff;
+	background: linear-gradient(180deg, color-mix(in srgb, var(--seat), #fff 14%) 0 50%, var(--seat) 50%);
+	font-weight: 800;
+}
+
+.restore-ticket-number {
+	display: grid;
+	place-items: center;
+	width: 30px;
+	height: 30px;
+	border-radius: 50%;
+	color: var(--seat);
+	background: #fff;
+	font-size: 16px;
+}
+
+.restore-ticket-seat {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.restore-ticket-name {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 2px;
+	min-width: 0;
+}
+
+.restore-ticket-host {
+	padding: 1px 8px;
+	border-radius: 999px;
+	color: color-mix(in srgb, var(--seat), #000 30%);
+	background: color-mix(in srgb, var(--seat), #fff 82%);
+	font-size: 12px;
+	font-weight: 800;
+}
+
+.restore-ticket-who {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 14px 14px 10px;
+}
+
+.restore-ticket-avatar {
+	display: grid;
+	place-items: center;
+	flex: 0 0 auto;
+	width: 48px;
+	height: 48px;
+	overflow: hidden;
+	border-radius: 50%;
+	color: #fff;
+	background: var(--seat);
+	font-size: 20px;
+	font-weight: 800;
+}
+
+.restore-ticket-who strong {
+	max-width: 100%;
+	overflow: hidden;
+	font-size: 22px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The tear line between the stub and the code. */
+.restore-ticket-perf {
+	position: relative;
+	height: 0;
+	margin: 4px 14px;
+	border-top: 2px dashed var(--yui-line-strong);
+}
+
+.restore-ticket-perf::before,
+.restore-ticket-perf::after {
+	content: "";
+	position: absolute;
+	top: -10px;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	background: #15222f;
+}
+
+.restore-ticket-perf::before {
+	left: -24px;
+}
+
+.restore-ticket-perf::after {
+	right: -24px;
+}
+
+.restore-ticket-code {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	min-height: 220px;
+	justify-content: center;
+	padding: 10px 14px 16px;
+}
+
+.restore-ticket-code .join-qr {
+	width: 100%;
+	max-width: 176px;
+	height: auto;
+	border-radius: 10px;
+}
+
+.restore-ticket-check {
+	display: grid;
+	place-items: center;
+	width: 132px;
+	height: 132px;
+	border-radius: 50%;
+	color: #fff;
+	background: var(--seat);
+	animation: restore-pop 360ms var(--yui-ease-out);
+}
+
+@keyframes restore-pop {
+	from {
+		transform: scale(0.6);
+		opacity: 0;
+	}
+}
+
+.restore-ticket-state {
+	color: var(--yui-muted);
+	font-size: 14px;
+	font-weight: 700;
+}
+
+.restore-ticket.back .restore-ticket-state {
+	color: var(--seat);
+	font-size: 18px;
+}
+
+.restore-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	margin-top: auto;
+	flex-wrap: wrap;
+}
+
+.restore-count,
+.restore-ready {
+	margin: 0;
+	color: var(--yui-chrome-soft);
+	font-size: 17px;
+}
+
+.restore-count strong,
+.restore-ready {
+	color: var(--yui-chrome-fg);
+	font-weight: 700;
+}
+
+.restore-actions {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+
+.restore-primary,
+.restore-ghost {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	height: 52px;
+	padding: 0 24px;
+	border: 0;
+	border-radius: 14px;
+	font: inherit;
+	font-size: 17px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.restore-primary {
+	color: #fff;
+	background: var(--yui-blue);
+	box-shadow: 0 var(--yui-lip) 0 var(--yui-blue-lip);
+}
+
+.restore-primary:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.restore-ghost {
+	color: var(--yui-chrome-fg);
+	background: var(--yui-chrome-fill);
+}
+
+.restore-status {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 14px;
+	flex: 1;
+	text-align: center;
+}
+
+.restore-status p {
+	margin: 0;
+	color: var(--yui-chrome-soft);
+}
+
+.restore-status--error strong {
+	font-size: 22px;
+}
+
+.restore-spinner {
+	width: 44px;
+	height: 44px;
+	border: 6px solid rgba(255, 255, 255, 0.2);
+	border-top-color: #fff;
+	border-radius: 50%;
+	animation: restore-spin 0.8s linear infinite;
+}
+
+@keyframes restore-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+/* Scan a ticket with the kiosk camera. */
+.ticket-scan-scrim {
+	position: fixed;
+	inset: 0;
+	z-index: 60;
+	display: grid;
+	place-items: center;
+	padding: 24px;
+	background: var(--yui-scrim);
+	pointer-events: auto;
+}
+
+.ticket-scan {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	width: min(560px, 100%);
+	padding: 18px;
+	border-radius: var(--yui-radius-shell);
+	color: var(--yui-ink);
+	background: var(--yui-surface);
+	box-shadow: var(--yui-shadow-overlay);
+}
+
+.ticket-scan-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.ticket-scan-title {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	font-size: 20px;
+	font-weight: 700;
+}
+
+.ticket-scan-view {
+	position: relative;
+	aspect-ratio: 4 / 3;
+	overflow: hidden;
+	border-radius: var(--yui-radius-hero);
+	background: #0d1825;
+}
+
+.ticket-scan-view video {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	transform: scaleX(-1);
+}
+
+.ticket-scan-view.looking video {
+	opacity: 0.5;
+}
+
+.ticket-scan-frame {
+	position: absolute;
+	inset: 18%;
+}
+
+.ticket-scan-frame i {
+	position: absolute;
+	width: 36px;
+	height: 36px;
+	border: 5px solid #fff;
+	border-radius: 6px;
+}
+
+.ticket-scan-frame i:nth-child(1) {
+	top: 0;
+	left: 0;
+	border-right: 0;
+	border-bottom: 0;
+}
+
+.ticket-scan-frame i:nth-child(2) {
+	top: 0;
+	right: 0;
+	border-left: 0;
+	border-bottom: 0;
+}
+
+.ticket-scan-frame i:nth-child(3) {
+	bottom: 0;
+	left: 0;
+	border-right: 0;
+	border-top: 0;
+}
+
+.ticket-scan-frame i:nth-child(4) {
+	right: 0;
+	bottom: 0;
+	border-left: 0;
+	border-top: 0;
+}
+
+.ticket-scan-hint {
+	position: absolute;
+	right: 0;
+	bottom: 14px;
+	left: 0;
+	color: #fff;
+	font-weight: 700;
+	text-align: center;
+}
+
+.ticket-scan-help {
+	margin: 0;
+	color: var(--yui-muted);
+}
+
+.ticket-scan-notice {
+	margin: 0;
+	padding: 10px 12px;
+	border-radius: var(--yui-radius-control);
+	color: #8a2a2a;
+	background: #fdecec;
+	font-weight: 600;
+}
+
+.ticket-scan-empty {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 24px 6px;
+}
+
+.ticket-scan-empty p {
+	margin: 0;
+	color: var(--yui-muted);
+}

@@ -1,3 +1,5 @@
+import type { SavedSession } from "../sessions";
+
 /**
  * What the shell asked an app to open, read by `ctx.launch.item`.
  *
@@ -15,6 +17,8 @@ export type YuiLaunchItem = {
 };
 
 const items = new Map<string, YuiLaunchItem>();
+/** Saved sessions the shell opened apps to bring back (Jump back in, a scanned ticket). */
+const sessions = new Map<string, SavedSession>();
 
 export function setLaunchItem(appId: string, item: YuiLaunchItem | null) {
 	if (item) items.set(appId, item);
@@ -23,4 +27,19 @@ export function setLaunchItem(appId: string, item: YuiLaunchItem | null) {
 
 export function getLaunchItem(appId: string): YuiLaunchItem | null {
 	return items.get(appId) ?? null;
+}
+
+/**
+ * The saved session to bring back when the app mounts, or null. It is taken
+ * once: a reload of the app does not bring the group back a second time.
+ */
+export function setLaunchSession(appId: string, session: SavedSession | null) {
+	if (session) sessions.set(appId, session);
+	else sessions.delete(appId);
+}
+
+export function takeLaunchSession(appId: string): SavedSession | null {
+	const session = sessions.get(appId) ?? null;
+	sessions.delete(appId);
+	return session;
 }

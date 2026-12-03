@@ -1,7 +1,7 @@
 /**
  * ctx APIs that cross the app sandbox boundary generically: `ctx.native`,
  * `ctx.library`, `ctx.assets`, `ctx.launch`, `ctx.controllers`, `ctx.profiles`,
- * `ctx.virtualPads`, `ctx.surfaces`, `ctx.wakeLock` and `ctx.camera`.
+ * `ctx.virtualPads`, `ctx.surfaces`, `ctx.wakeLock`, `ctx.camera` and `ctx.sessions`.
  *
  * Apps run in a sandboxed iframe (AppHost). `sandboxApiSource` is spliced
  * into the sandbox script and adds the APIs to the sandbox's ctx as RPC
@@ -16,7 +16,7 @@ import { yuiControllersRuntime } from "./controllers-runtime";
 import { profileCalls, profilesHostFor } from "./profiles";
 import { yuiProfilesRuntime } from "./profiles-runtime";
 
-export const sandboxApis = ["native", "library", "assets", "controllers", "virtualPads", "surfaces", "profiles", "web", "embeds", "saves", "wakeLock", "camera"] as const;
+export const sandboxApis = ["native", "library", "assets", "controllers", "virtualPads", "surfaces", "profiles", "web", "embeds", "saves", "wakeLock", "camera", "sessions"] as const;
 export type SandboxApi = (typeof sandboxApis)[number];
 
 /**
@@ -186,6 +186,15 @@ function yuiExtendContext(ctx) {
     snapshot: (options) => rpc("camera", "snapshot", [options == null ? undefined : options]),
     on: (event, handler) => yuiSubscribe("camera", event, handler)
   };
+  ctx.sessions = {
+    save: (session) => rpc("sessions", "save", [session && Array.isArray(session.seats)
+      ? { ...session, seats: session.seats.map((seat) => ({ ...seat, player: yuiPlayerId(seat && seat.player) })) }
+      : session]),
+    on: (event, handler) => {
+      if (event !== "restore") throw new Error("YUI_SESSIONS: unknown event " + event);
+      return yuiSubscribe("sessions", event, handler);
+    }
+  };
   ctx.launch = { item: yuiLaunchItem };
   return ctx;
 }
@@ -330,6 +339,13 @@ export async function handleSandboxApiCall(
 			if (first === "face") ctx.camera.on("face", (face) => push("camera", "face", face));
 			else if (first === "state") ctx.camera.on("state", (state) => push("camera", "state", state));
 			else throw new Error(`YUI_CAMERA: unknown event ${String(first)}`);
+			return undefined;
+		}
+		case "sessions.save":
+			return ctx.sessions.save(first);
+		case "sessions.subscribe": {
+			if (first !== "restore") throw new Error(`YUI_SESSIONS: unknown event ${String(first)}`);
+			ctx.sessions.on("restore", (session) => push("sessions", "restore", session));
 			return undefined;
 		}
 		case "saves.put":

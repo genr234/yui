@@ -1,4 +1,5 @@
 import type { IceConfig, Player } from '@yui/protocol'
+import type { PadTicket, TicketInfo } from './ticket'
 
 export interface SessionInfo {
   code: string
@@ -9,6 +10,8 @@ export interface SessionInfo {
   account_name?: string | null
   /** Players may put snapshots and clips online at a link. */
   shares?: boolean
+  /** The `?ticket=` ticket, while this kiosk brings its saved game back. */
+  ticket?: PadTicket | null
 }
 
 export interface AccountState {
@@ -64,7 +67,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
-export const getInfo = (code: string) => request<SessionInfo>(`/play/${encodeURIComponent(code)}/info${simQuery}`)
+export const getInfo = (code: string, ticket?: string | null) =>
+  request<SessionInfo>(`/play/${encodeURIComponent(code)}/info${simQuery}${ticket ? `${simQuery ? '&' : '?'}ticket=${encodeURIComponent(ticket)}` : ''}`)
+
+/** A session ticket: the ticket, the kiosk bringing it back (if any) and its Wallet links. */
+export const getTicket = (token: string) => request<TicketInfo>(`/t/${encodeURIComponent(token)}/info`)
 
 type JoinResponse = { player: Player; session: { id: string; code: string } }
 
@@ -78,6 +85,10 @@ export const join = (code: string, name: string, color: string, avatar: string |
       ...(use_account === undefined ? {} : { use_account }),
     }),
   })
+
+/** Joins (or rejoins) as a ticket's player: name, colour, avatar and seat come from the ticket. */
+export const joinWithTicket = (code: string, ticket: string) =>
+  request<JoinResponse>(`/play/${encodeURIComponent(code)}/join${simQuery}`, { method: 'POST', body: JSON.stringify({ ticket }) })
 
 /** Rejoins with only a new avatar (null removes it); name, colour and slot stay. */
 export const updateAvatar = (code: string, avatar: string | null) =>
@@ -123,6 +134,8 @@ export function friendlyError(e: unknown): string {
       return 'This phone is not linked to a Yui account yet.'
     case 'not_joined':
       return 'Join the session first.'
+    case 'ticket_not_here':
+      return "The kiosk isn't bringing that game back right now. Open it on the kiosk first."
     case 'validation':
     case 'validation_failed':
       return 'Check your name, colour and avatar and try again.'

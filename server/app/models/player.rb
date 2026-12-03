@@ -36,6 +36,9 @@ class Player < ApplicationRecord
   # Set while the player plays as a Yui account (plan 10); never sent to the kiosk.
   belongs_to :account, optional: true
   belongs_to :phone_link, optional: true
+  # The saved-session ticket this player holds (saved with it, or claimed
+  # while that saved session is being restored here).
+  belongs_to :session_ticket, optional: true
   has_many :shares, dependent: :nullify
 
   scope :active, -> { where(kicked_at: nil) }
@@ -182,7 +185,8 @@ class Player < ApplicationRecord
       speaker_channel: speaker_channel,
       account_linked: account_id.present?,
       connected: connected,
-      avatar: avatar
+      avatar: avatar,
+      ticket_id: session_ticket_id&.to_s
     }
   end
 

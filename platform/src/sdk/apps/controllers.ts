@@ -38,6 +38,18 @@ export type ControllersHost = {
 	dispose(): void;
 	/** `ctx.virtualPads` backend. */
 	virtualPads(method: string, args: unknown[]): Promise<unknown>;
+	/**
+	 * Shows the platform's own phone layouts instead of the app's (the
+	 * "Welcome back" screen while a saved session gathers its players), and
+	 * routes taps on controls named `yui.*` to `onControl` instead of the app.
+	 * `null` puts the app's latest layouts back.
+	 */
+	override(next: LayoutOverride | null): void;
+};
+
+export type LayoutOverride = {
+	layouts(): Record<string, unknown>;
+	onControl(playerId: string, control: string, kind: string): void;
 };
 
 type Ensure = (permission: YuiPermission) => Promise<void>;
@@ -63,6 +75,10 @@ export function createControllersHost(app: YuiSimpleApp, ensure: Ensure): Contro
 	let region: ViewportRect | null = null;
 	let regionTimer: ReturnType<typeof setTimeout> | undefined;
 	const offs: Array<() => void> = [];
+	/** The app's latest layouts, held back while an override shows. */
+	let appLayouts: Record<string, unknown> = {};
+	let override: LayoutOverride | null = null;
+	let offOverrideInput: (() => void) | null = null;
 
 	const focusParams = () => ({
 		app_id: app.id,
@@ -91,8 +107,11 @@ export function createControllersHost(app: YuiSimpleApp, ensure: Ensure): Contro
 			started = true;
 			offs.push(
 				bridge.on("pad.players", (state) => push("players", controllersState(state))),
-				bridge.on<{ app_id?: string }>("pad.app.input", (data) => {
-					if (data?.app_id === app.id) push("input", data);
+				bridge.on<{ app_id?: string; target?: unknown }>("pad.app.input", (data) => {
+					if (data?.app_id !== app.id) return;
+					// The platform's own controls never reach the app.
+					if (typeof data.target === "string" && data.target.startsWith("yui.")) return;
+					push("input", data);
 				}),
 			);
 		}
@@ -112,7 +131,9 @@ export function createControllersHost(app: YuiSimpleApp, ensure: Ensure): Contro
 					return start();
 				case "layouts":
 					await ensure("controllers");
-					return bridge.send("pad.app.layout", { app_id: app.id, layouts: first ?? {} });
+					appLayouts = (first as Record<string, unknown>) ?? {};
+					if (override) return undefined;
+					return bridge.send("pad.app.layout", { app_id: app.id, layouts: appLayouts });
 				case "frames":
 					await ensure("controllers");
 					frames = Boolean(first);
@@ -173,9 +194,28 @@ export function createControllersHost(app: YuiSimpleApp, ensure: Ensure): Contro
 		keymap() {
 			return manifest?.keymap;
 		},
+		override(next) {
+			if (disposed) return;
+			// The same override again only re-sends its layouts (the players changed).
+			if (next !== override) {
+				offOverrideInput?.();
+				offOverrideInput = next
+					? bridge.on<{ app_id?: string; player_id?: string; target?: unknown; kind?: string }>("pad.app.input", (data) => {
+							if (data?.app_id !== app.id || typeof data.target !== "string" || !data.target.startsWith("yui.")) return;
+							override?.onControl(String(data.player_id ?? ""), data.target, String(data.kind ?? ""));
+						})
+					: null;
+			}
+			override = next;
+			const layouts = next ? next.layouts() : appLayouts;
+			void bridge.send("pad.app.layout", { app_id: app.id, layouts }).catch(() => {});
+		},
 		dispose() {
 			if (disposed) return;
 			disposed = true;
+			offOverrideInput?.();
+			offOverrideInput = null;
+			override = null;
 			clearTimeout(regionTimer);
 			for (const off of offs) off();
 			offs.length = 0;

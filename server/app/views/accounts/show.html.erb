@@ -172,6 +172,7 @@
 
     <%= render "accounts/play_sessions", kiosks: @kiosks %>
     <%= render "accounts/shares", account: @account, shares: @shares %>
+    <%= render "accounts/saved_sessions", account: @account, saved_sessions: @saved_sessions %>
     <%= render "linked_accounts/section", account: @account, linked_accounts: @linked_accounts %>
     <section id="asset-library" class="project-section project-section--assets"
              data-controller="asset-library"

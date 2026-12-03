@@ -73,7 +73,10 @@ class PlayController < ActionController::Base
       player: player&.as_player_json,
       # Players may put snapshots and clips online at a link (Play::SharesController).
       shares: @play_session.kiosk.account.shares_enabled?,
-      colors_taken: @play_session.players.active.where.not(id: player&.id).distinct.pluck(:color)
+      colors_taken: @play_session.players.active.where.not(id: player&.id).distinct.pluck(:color),
+      # A ticket of the saved session this kiosk is bringing back (`?ticket=`):
+      # the pad offers to jump back in as that player, no form to fill.
+      ticket: restoring_ticket&.as_pad_json(base_url: request.base_url)
     }
   end
 
@@ -82,7 +85,10 @@ class PlayController < ActionController::Base
     return render json: { error: "kicked" }, status: :forbidden if player&.kicked?
 
     # The code alone is enough to join; a `qr_token` from a scanned link is ignored.
-    player ? rejoin(player) : first_join
+    ticket = restoring_ticket
+    return render json: { error: "ticket_not_here" }, status: :conflict if params[:ticket].present? && !ticket
+
+    player ? rejoin(player, ticket) : first_join(ticket)
   end
 
   def ice
@@ -94,6 +100,14 @@ class PlayController < ActionController::Base
 
   private
 
+  # The `ticket` param's ticket, only while this session restores its saved session.
+  def restoring_ticket
+    return @restoring_ticket if defined?(@restoring_ticket)
+
+    ticket = SessionTicket.find_by_token(params[:ticket]) if params[:ticket].is_a?(String)
+    @restoring_ticket = ticket&.saved_session&.restoring_in?(@play_session) ? ticket : nil
+  end
+
   def set_play_session
     @play_session = PlaySession.find_active_by_code(params[:code])
     return if @play_session
@@ -101,16 +115,22 @@ class PlayController < ActionController::Base
     render json: { error: "not_found" }, status: :not_found
   end
 
-  def first_join
-    player, token = Player.join!(@play_session, name: params[:name], color: params[:color], avatar: avatar_param)
+  # With a ticket, the player comes back as who they were: name, colour,
+  # avatar, seat and host all come from it (PlaySession#claim_ticket!).
+  def first_join(ticket = nil)
+    attrs = ticket ? { name: ticket.name, color: ticket.color, avatar: ticket.avatar } : { name: params[:name], color: params[:color], avatar: avatar_param }
+    player, token = Player.join!(@play_session, **attrs)
     write_player_cookie(player, token)
+    player = @play_session.claim_ticket!(player, ticket) if ticket
     render_joined(player)
   rescue ActiveRecord::RecordInvalid => error
     render_invalid(error.record)
   end
 
   # Rejoin keeps the slot; name, color and avatar may change (avatar: null clears it).
-  def rejoin(player)
+  def rejoin(player, ticket = nil)
+    return render_joined(@play_session.claim_ticket!(player, ticket)) if ticket
+
     player.name = params[:name] if params.key?(:name)
     player.avatar = avatar_param if params.key?(:avatar)
     player.color = @play_session.free_color(params[:color], except: player) if params.key?(:color)

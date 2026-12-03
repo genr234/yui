@@ -17,7 +17,9 @@
     keymapNeedsRegion,
   } from "../../sdk/apps/controllers";
   import { setBarsApp } from "../../sdk/game-rect";
+  import { sessionsHostFor, type RestoreView, type SessionsHost } from "../../sdk/apps/sessions";
   import YuiNodeView from "./YuiNodeView.svelte";
+  import RestoreScreen from "./RestoreScreen.svelte";
 
   export let devApp: YuiDevApp;
   export let instanceKey = 0;
@@ -59,6 +61,10 @@
   let hostElement: HTMLElement | undefined;
   let regionTimer: number | undefined;
   let focusedFrame: HTMLIFrameElement | null = null;
+  // A saved session gathering its players ("Welcome back", over the app).
+  let sessions: SessionsHost | undefined;
+  let restoreView: RestoreView | null = null;
+  let offRestore: (() => void) | undefined;
 
   const sandboxHtml = `<!doctype html>
 <html>
@@ -449,7 +455,10 @@ post({ type: "ready" });
     mountSent = false;
     loadAttempt = 0;
     ctx?.dispose();
+    offRestore?.();
     ctx = createYuiContext(devApp.app, () => {});
+    sessions = sessionsHostFor(ctx);
+    offRestore = sessions?.view.subscribe((next) => (restoreView = next));
     iframe?.contentWindow?.postMessage(
       { yuiAppHost: true, type: "dispose" },
       "*",
@@ -686,6 +695,7 @@ post({ type: "ready" });
     clearLoadTimers();
     window.clearInterval(regionTimer);
     sendToSandbox({ type: "dispose" });
+    offRestore?.();
     ctx?.dispose();
     window.removeEventListener(
       "message",
@@ -696,7 +706,7 @@ post({ type: "ready" });
 
 <svelte:window on:message={handleSandboxMessage} />
 
-<section class="simple-app-host" aria-label={devApp.name} bind:this={hostElement}>
+<section class="simple-app-host" class:restoring={restoreView !== null} aria-label={devApp.name} bind:this={hostElement}>
   <div use:createSandbox></div>
   {#if loading}
     <div class="yui-app-loading">loading {devApp.name}</div>
@@ -711,5 +721,13 @@ post({ type: "ready" });
     <YuiNodeView {node} app={devApp.app} onAppEvent={handleAppEvent} />
   {:else}
     <div class="yui-app-empty">app mounted without a view</div>
+  {/if}
+  {#if restoreView && sessions}
+    <RestoreScreen
+      view={restoreView}
+      onStart={() => sessions?.start()}
+      onSkip={() => sessions?.skip()}
+      onRetry={() => sessions?.retry()}
+    />
   {/if}
 </section>

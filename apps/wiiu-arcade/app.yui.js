@@ -510,7 +510,7 @@ export default {
   icon: "🕹️",
   category: "Games",
   description: "Wii U games from your library. One phone is the GamePad with a private screen, the others are Wii Remotes.",
-  permissions: ["controllers", "virtual-pads", "surfaces", "assets:game", "assets:runtime", "native", "audio.speaker", "library"],
+  permissions: ["controllers", "virtual-pads", "surfaces", "assets:game", "assets:runtime", "native", "audio.speaker", "library", "sessions"],
 
   // Declaring controllers gives this app the phones while it is open.
   controllers: {},
@@ -732,7 +732,7 @@ export default {
       throw new Error("No phone can show the GamePad screen right now.");
     }
 
-    async function start(game) {
+    async function start(game, options) {
       if (state.phase !== "lobby") return;
       const missing = missingText();
       if (missing) {
@@ -741,7 +741,8 @@ export default {
       }
       const mine = ++attempt;
       nativeSession = null;
-      const roles = lobbyRoles();
+      // A group brought back from a ticket keeps the GamePad and remotes it had.
+      const roles = options && options.roles ? assignRoles(pad.players, options.roles) : lobbyRoles();
       if (!roles.screen) {
         state.error = "No connected phone can show the GamePad screen. Join with a phone that supports video.";
         return;
@@ -774,6 +775,7 @@ export default {
         if (mine !== attempt) return;
         state.phase = "playing";
         markPlayed(game);
+        saveSession(game, false);
       } catch (error) {
         if (mine !== attempt) return;
         attempt++;
@@ -833,10 +835,27 @@ export default {
       ended(status);
     });
 
+    // Who holds the GamePad and which Wii Remote, saved with the game so the
+    // same group can pick it up later; every player gets a ticket. Saving
+    // again (on quit) updates it, and `show` opens the ticket on the phones.
+    function saveSession(game, show) {
+      const roles = state.roles;
+      const seats = [];
+      if (roles.screen) seats.push({ player: roles.screen, label: "Wii U GamePad", data: { role: "screen" } });
+      for (const [player, remote] of Object.entries(roles.remotes).sort((a, b) => a[1] - b[1])) {
+        seats.push({ player, label: `Wii Remote ${remote}`, data: { remote } });
+      }
+      if (!seats.length) return;
+      ctx.sessions
+        .save({ key: libraryIdFor(game.id), title: game.title, art: game.cover || undefined, resume: { assetId: game.id }, seats, show })
+        .catch((error) => ctx.log.warn("could not save the session", errorText(error)));
+    }
+
     // Close the window, then kill after the platform's grace period. Cemu has no save states.
     async function quit() {
       if (state.phase !== "playing") return;
       state.phase = "stopping";
+      if (state.current) saveSession(state.current, true);
       try {
         await ctx.native.stop();
       } catch (error) {
@@ -866,8 +885,24 @@ export default {
         state.error = missingText();
         return;
       }
-      start(game);
+      start(game, { roles: pendingStart.roles });
     }
+
+    // The group came back with their tickets: the same game, with the
+    // GamePad and the Wii Remotes in the same hands.
+    ctx.sessions.on("restore", (session) => {
+      const resume = session.resume || {};
+      if (!resume.assetId) return;
+      const roles = { screen: null, remotes: {} };
+      for (const seat of session.seats || []) {
+        if (!seat.playerId) continue;
+        const data = seat.data || {};
+        if (data.role === "screen") roles.screen = seat.playerId;
+        else if (REMOTE_SLOTS.includes(data.remote)) roles.remotes[seat.playerId] = data.remote;
+      }
+      pendingStart = { assetId: String(resume.assetId), roles };
+      maybeStartPending();
+    });
 
     // Opened from Jump back in: resume that game.
     if (launchItem) {

@@ -11,6 +11,9 @@
   import InstallHint from './InstallHint.svelte'
   import QrScan from './QrScan.svelte'
   import { canScan, cleanCode, forgetCode, joinTarget, lastCode } from './platform/pwa'
+  import Avatar from './Avatar.svelte'
+  import { colorHex } from './colors'
+  import { playedOn, savedTickets, seatLabel, ticketFromPath, type PadTicket } from './ticket'
 
   /** Navigates the app to a /play/<CODE> path (location.assign in the app). */
   export let go: (path: string) => void
@@ -24,10 +27,17 @@
   let scanning = false
   let checking = false
   let error = notice
+  // Tickets from saved games, newest first (ticket.ts).
+  let tickets: PadTicket[] = []
 
   $: code = cleanCode(typed)
 
   onMount(() => {
+    try {
+      tickets = savedTickets(localStorage)
+    } catch {
+      /* storage unavailable */
+    }
     const remembered = lastCode()
     if (!remembered) return
     getInfo(remembered)
@@ -63,8 +73,17 @@
   }
 
   function scanned(text: string) {
-    const target = joinTarget(text)
     scanning = false
+    // A ticket (on a friend's phone, or printed): open it.
+    let path = ''
+    try {
+      path = new URL(text.trim()).pathname
+    } catch {
+      /* not a link */
+    }
+    const ticket = ticketFromPath(path)
+    if (ticket) return go(`/t/${ticket}`)
+    const target = joinTarget(text)
     if (target) void open(target)
     else error = "That QR code isn't a Yui game. Scan the \"Scan to play\" code on the kiosk, or type its code."
   }
@@ -107,6 +126,24 @@
       {checking ? 'Checking…' : 'Join with code'}
     </button>
   </form>
+
+  {#if tickets.length}
+    <section class="tickets" aria-label="Your tickets">
+      <h2>Your tickets</h2>
+      {#each tickets as t (t.token)}
+        <a class="ticket-row" href={`/t/${t.token}`} style="--seat:{colorHex(t.color)}">
+          <span class="ticket-avatar">
+            {#if t.avatar}<Avatar avatar={t.avatar} color={colorHex(t.color)} size={40} still />{:else}{t.name.slice(0, 1).toUpperCase()}{/if}
+          </span>
+          <span class="ticket-text">
+            <strong>{t.title}</strong>
+            <small>{t.name} · {seatLabel(t)} · {playedOn(t.played_at)}</small>
+          </span>
+          <span class="ticket-go" aria-hidden="true">›</span>
+        </a>
+      {/each}
+    </section>
+  {/if}
 
   <InstallHint />
 </section>
@@ -173,6 +210,74 @@
     margin: 0;
     color: var(--ink-muted);
     font-size: 0.9rem;
+  }
+  .tickets {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 6px;
+    text-align: left;
+  }
+  h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 900;
+    text-shadow: 0 2px 0 var(--kit-sky-line);
+  }
+  /* A ticket stub: the seat colour down the left edge, a dashed tear line before the arrow. */
+  .ticket-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 64px;
+    padding: 8px 0 8px 12px;
+    border: 2px solid var(--kit-panel-line);
+    border-left: 8px solid var(--seat);
+    border-radius: var(--yui-radius-hero);
+    background: #fffdf7;
+    color: var(--ink);
+    text-decoration: none;
+    box-shadow: 0 var(--yui-lip) 0 var(--kit-panel-lip);
+  }
+  .ticket-row:active {
+    transform: translateY(var(--yui-lip));
+    box-shadow: none;
+  }
+  .ticket-avatar {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--seat), #fff 80%);
+    color: var(--seat);
+    font-weight: 900;
+  }
+  .ticket-text {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+  }
+  .ticket-text strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ticket-text small {
+    color: var(--ink-muted);
+    font-weight: 700;
+  }
+  .ticket-go {
+    align-self: stretch;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    border-left: 2px dashed var(--kit-panel-line);
+    color: var(--seat);
+    font-size: 1.8rem;
+    font-weight: 900;
   }
   .err {
     margin: 0;

@@ -14,6 +14,8 @@ Rails.application.routes.draw do
   post "login", to: "sessions#create"
   delete "logout", to: "sessions#destroy"
 
+  resource :secrets, only: [ :show, :update, :destroy ], controller: :server_secrets
+
   resources :accounts, only: [ :index, :show, :new, :create, :edit, :update, :destroy ] do
     member do
       delete "recent_commands", to: "accounts#clear_recent_commands"
@@ -22,6 +24,7 @@ Rails.application.routes.draw do
     resources :pairing_codes, only: [ :create ]
     resources :phone_links, only: [ :create, :destroy ]
     resources :shares, only: [ :destroy ], controller: :account_shares
+    resources :saved_sessions, only: [ :destroy ], controller: :account_saved_sessions
     resources :kiosk_commands, only: [ :create ]
     resources :kiosks, only: [ :show ] do
       member do
@@ -71,7 +74,17 @@ Rails.application.routes.draw do
           put "players/:player_id/profiles/:app_id", to: "profiles#update",
             constraints: { app_id: /[A-Za-z0-9._-]+/ }, format: false
         end
+        # Saved sessions (session tickets): save who is playing, bring a group back.
+        post "saved_sessions", to: "saved_sessions#create", as: :saved_sessions
+        post "restore", to: "saved_sessions#restore", as: :restore
+        delete "restore", to: "saved_sessions#end_restore"
+        post "players/:player_id/ticket", to: "saved_sessions#claim", as: :claim_ticket
       end
+      get "saved_sessions", to: "saved_sessions#index", as: :saved_sessions
+      get "saved_sessions/ticket/:token", to: "saved_sessions#ticket", as: :saved_session_ticket,
+        constraints: { token: /[A-Za-z0-9_-]{16}/ }, format: false
+      get "saved_sessions/:id", to: "saved_sessions#show", as: :saved_session
+      delete "saved_sessions/:id", to: "saved_sessions#destroy"
     end
   end
   # The installed pad (PWA) starts here: enter or scan a session code.
@@ -100,6 +113,13 @@ Rails.application.routes.draw do
     get "/", to: "shares#show", as: :share
     get "media", to: "share_media#show", as: :share_media
     get "download", to: "share_media#download", as: :share_download
+  end
+  # Session tickets: the pad shows the ticket, or joins the kiosk bringing it back.
+  scope "t/:token", controller: :tickets, constraints: { token: /[A-Za-z0-9_-]{16}/ }, format: false do
+    get "/", action: :show, as: :ticket
+    get "info", action: :info, as: :ticket_info
+    get "pass.pkpass", action: :pass, as: :ticket_pass
+    get "google", action: :google, as: :ticket_google
   end
   # Anything else under /play (a mistyped code, an old link): the start page.
   get "play/*rest", to: "play#elsewhere", format: false

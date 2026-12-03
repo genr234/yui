@@ -22,6 +22,9 @@ type Player struct {
 	// from older pads an emoji or a small data:image/jpeg|webp;base64 selfie
 	// (contracts §2). Rails clears it when the session ends.
 	Avatar string `json:"avatar,omitempty"`
+	// TicketID is the session ticket this player holds: saved with it, or
+	// claimed when the group came back (see session/saved.go).
+	TicketID string `json:"ticket_id,omitempty"`
 }
 
 // Node is a layout tree node (same shape as ctx.ui).

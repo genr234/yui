@@ -7,7 +7,8 @@ import { browserTimers, type CableHandlers, type Timers } from './cable'
  * Cable (PlaySessionChannel, cookie auth):
  *   pad → kiosk   perform signal {type: answer|ice|hello|control, data}
  *   kiosk → pad   {type: offer|ice|bye|control, data}, {type: player_updated, player},
- *                 {type: kicked}, {type: session_ended}
+ *                 {type: kicked}, {type: session_ended},
+ *                 {type: ticket, show, ticket} (the game was saved: this player's ticket)
  * WebRTC: the kiosk offers and creates `control` (reliable) and `input`
  * (unordered, no retransmits). The pad answers, trickles ICE both ways, sends
  * the protocol `hello` when `control` opens, and answers `ping` with `pong`.
@@ -68,6 +69,8 @@ export interface SessionEvents {
   player(p: Player): void
   /** The `input` channel opened (true) or went away (false). */
   input(ready: boolean): void
+  /** The kiosk saved the game: this player's session ticket; `show` opens it now. */
+  ticket?(ticket: Record<string, unknown>, show: boolean): void
 }
 
 export const FALLBACK_MS = 15000
@@ -223,6 +226,9 @@ export class PadSession {
         return
       case 'player_updated':
         if (m.player && typeof m.player === 'object') this.events.player(m.player as Player)
+        return
+      case 'ticket':
+        if (m.ticket && typeof m.ticket === 'object') this.events.ticket?.(m.ticket as Record<string, unknown>, m.show === true)
         return
       case 'kicked':
         this.end('kicked')

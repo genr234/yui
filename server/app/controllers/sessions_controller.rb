@@ -37,9 +37,10 @@ class SessionsController < ApplicationController
     )
     session.delete(:passkey_authentication_challenge)
     session.delete(:passkey_rp_id)
+    destination = after_authentication_path
     sign_in(credential.user)
 
-    redirect_to after_authentication_path, notice: "Logged in successfully."
+    redirect_to destination, notice: "Logged in successfully."
   rescue ActiveRecord::RecordNotFound, WebAuthn::Error, JSON::ParserError => error
     Rails.logger.warn("Passkey login failed: #{error.class}: #{error.message}")
     redirect_to login_path, alert: "Passkey login failed: #{error.message}"

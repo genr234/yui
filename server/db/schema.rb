@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_03_000100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_03_110000) do
   create_table "account_state_records", force: :cascade do |t|
     t.integer "account_id", null: false
     t.string "collection", null: false
@@ -277,10 +277,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_000100) do
     t.string "speaker_channel"
     t.string "token_digest", null: false
     t.datetime "updated_at", null: false
+    t.integer "session_ticket_id"
     t.index ["account_id"], name: "index_players_on_account_id"
     t.index ["phone_link_id"], name: "index_players_on_phone_link_id"
     t.index ["play_session_id", "slot"], name: "index_players_on_session_active_slot", unique: true, where: "slot IS NOT NULL AND kicked_at IS NULL"
     t.index ["play_session_id"], name: "index_players_on_play_session_id"
+    t.index ["session_ticket_id"], name: "index_players_on_session_ticket_id"
     t.index ["token_digest"], name: "index_players_on_token_digest", unique: true
   end
 
@@ -291,6 +293,50 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_000100) do
     t.datetime "updated_at", null: false
     t.index ["account_id", "app_id"], name: "index_profile_grants_on_account_id_and_app_id", unique: true
     t.index ["account_id"], name: "index_profile_grants_on_account_id"
+  end
+
+  create_table "saved_sessions", force: :cascade do |t|
+    t.integer "account_id", null: false
+    t.integer "kiosk_id"
+    t.string "app_id", null: false
+    t.string "app_name"
+    t.string "key", null: false
+    t.string "title", null: false
+    t.string "art_url"
+    t.text "resume"
+    t.integer "restoring_play_session_id"
+    t.datetime "played_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "played_at"], name: "index_saved_sessions_on_account_id_and_played_at"
+    t.index ["account_id"], name: "index_saved_sessions_on_account_id"
+    t.index ["kiosk_id"], name: "index_saved_sessions_on_kiosk_id"
+    t.index ["restoring_play_session_id"], name: "index_saved_sessions_on_restoring_play_session_id", unique: true
+  end
+
+  create_table "server_secrets", force: :cascade do |t|
+    t.string "name", null: false
+    t.text "secret_value", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["name"], name: "index_server_secrets_on_name", unique: true
+  end
+
+  create_table "session_tickets", force: :cascade do |t|
+    t.integer "saved_session_id", null: false
+    t.integer "position", null: false
+    t.string "token", null: false
+    t.string "name", null: false
+    t.string "color", null: false
+    t.text "avatar"
+    t.integer "slot"
+    t.boolean "host", default: false, null: false
+    t.string "label"
+    t.text "data"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["saved_session_id"], name: "index_session_tickets_on_saved_session_id"
+    t.index ["token"], name: "index_session_tickets_on_token", unique: true
   end
 
   create_table "shares", force: :cascade do |t|
@@ -351,7 +397,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_000100) do
   add_foreign_key "players", "accounts"
   add_foreign_key "players", "phone_links"
   add_foreign_key "players", "play_sessions"
+  add_foreign_key "players", "session_tickets", on_delete: :nullify
   add_foreign_key "profile_grants", "accounts"
+  add_foreign_key "saved_sessions", "accounts"
+  add_foreign_key "saved_sessions", "kiosks", on_delete: :nullify
+  add_foreign_key "saved_sessions", "play_sessions", column: "restoring_play_session_id", on_delete: :nullify
+  add_foreign_key "session_tickets", "saved_sessions", on_delete: :cascade
   add_foreign_key "shares", "accounts"
   add_foreign_key "shares", "kiosks"
   add_foreign_key "shares", "play_sessions", on_delete: :nullify

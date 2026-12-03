@@ -176,6 +176,7 @@ func NewRegistry(cfg config.Config) *Registry {
 	r.Register(LibraryCommands()...)
 	r.Register(ControllersCommands()...)
 	r.Register(ProfileCommands()...)
+	r.Register(SavedSessionCommands()...)
 	r.Register(WebAppsCommands()...)
 	r.Register(WakeLockCommands()...)
 	r.Register(ClipsCommands()...)

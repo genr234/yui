@@ -12,6 +12,11 @@
   import AppHost from "../components/apps/AppHost.svelte";
   import AppIcon from "../components/apps/AppIcon.svelte";
   import Cartridge from "../components/apps/Cartridge.svelte";
+  import TicketScanner from "../components/apps/TicketScanner.svelte";
+  import ScanIcon from "lucide-svelte/icons/scan-qr-code";
+  import { mountAvatar, type AvatarProps } from "../../../avatar/src";
+  import { loadSavedSessions, onSavedSessionsChanged, partyNames, type SavedSession } from "../sdk/sessions";
+  import { playerSwatch } from "../sdk/pad";
   import {
     appHasPermission,
     findApp,
@@ -23,7 +28,7 @@
   import { openedAgo, loadRecentApps, recordRecentApp, type RecentApp } from "../recent-apps";
   import { selectJumpBackIn, type JumpEntry } from "../jump-back-in";
   import { loadLibraryRecent, onLibraryChanged, type RecentLibraryTitle } from "../sdk/library";
-  import { setLaunchItem } from "../sdk/apps/launch-intent";
+  import { setLaunchItem, setLaunchSession } from "../sdk/apps/launch-intent";
   import { pad, type PadState } from "../sdk/pad";
   import type { YuiDevApp } from "../sdk/apps";
   import type { SidebarThemeSettings } from "../types";
@@ -35,6 +40,10 @@
   let recentLoad = 0;
   let libraryTitles: RecentLibraryTitle[] = [];
   let libraryLoad = 0;
+  let savedSessions: SavedSession[] = [];
+  let savedLoad = 0;
+  let scanning = false;
+  let scanNotice = "";
   let padState: PadState = { session: null, players: [] };
   let filter = "";
   let now = Date.now();
@@ -70,6 +79,7 @@
       void refreshApps();
       void refreshRecents();
       void refreshLibrary();
+      void refreshSaved();
     };
     window.addEventListener("yui:apps-changed", onAppsChanged);
     window.addEventListener("yui:account-changed", onAccountChanged);
@@ -78,6 +88,8 @@
     void refreshRecents();
     void refreshLibrary();
     const offLibrary = onLibraryChanged(() => void refreshLibrary());
+    void refreshSaved();
+    const offSaved = onSavedSessionsChanged(() => void refreshSaved());
     void pad.state().then((state) => (padState = state));
     const offPad = pad.onState((state) => (padState = state));
     // Nobody was playing: the controller ended the session and closed any
@@ -89,6 +101,7 @@
       offPad();
       offAbandoned();
       offLibrary();
+      offSaved();
       window.clearInterval(clock);
       window.clearTimeout(refreshTimer);
       window.removeEventListener("yui:shell-fullscreen", offFullscreen);
@@ -116,6 +129,8 @@
   });
   $: hero = jump.hero;
   $: resumeRow = jump.row;
+  // Saved sessions of apps installed here, newest first.
+  $: savedRow = savedSessions.filter((saved) => findApp(apps, saved.app_id)).slice(0, 3);
 
   function categoryOf(app: YuiDevApp) {
     return normalizeAppCategory(app.app.category);
@@ -152,6 +167,30 @@
       entry.app,
       entry.title ? { id: entry.title.id, title: entry.title.title, resume: entry.title.resume ?? null } : null,
     );
+  }
+
+  async function refreshSaved() {
+    const ticket = ++savedLoad;
+    const list = await loadSavedSessions();
+    if (ticket === savedLoad) savedSessions = list;
+  }
+
+  function avatarView(node: HTMLElement, props: AvatarProps) {
+    const handle = mountAvatar(node, props);
+    return { update: handle.update, destroy: handle.destroy };
+  }
+
+  /** Opens the saved session's app on its Welcome back screen. */
+  function restoreSaved(saved: SavedSession) {
+    scanning = false;
+    const app = findApp(apps, saved.app_id);
+    if (!app) {
+      scanNotice = `${saved.app_name ?? "That app"} isn't installed on this kiosk.`;
+      return;
+    }
+    scanNotice = "";
+    setLaunchSession(app.id, saved);
+    void launch(app);
   }
 
   async function refreshRecents() {
@@ -325,6 +364,44 @@
       </section>
     {/if}
 
+    {#if savedRow.length > 0}
+      <section class="saved-row" aria-label="Pick up where you left off">
+        <header class="saved-row-head">
+          <h2>Pick up where you left off</h2>
+          <button class="saved-scan" type="button" on:click={() => ((scanning = true), (scanNotice = ""))}>
+            <ScanIcon size={18} strokeWidth={2.4} /> Scan a ticket
+          </button>
+        </header>
+        {#if scanNotice}<p class="saved-notice" role="status">{scanNotice}</p>{/if}
+        <div class="saved-cards">
+          {#each savedRow as saved (saved.id)}
+            {@const app = findApp(apps, saved.app_id)}
+            <button class="saved-card" type="button" on:click={() => restoreSaved(saved)}>
+              <span class="saved-art">
+                {#if saved.art_url}
+                  <img src={saved.art_url} alt="" />
+                {:else if app}
+                  <AppIcon {app} size={40} />
+                {/if}
+              </span>
+              <span class="saved-text">
+                <strong>{saved.title}</strong>
+                <span>{saved.app_name ?? app?.name ?? ""} · {openedAgo(Date.parse(saved.played_at), now)}</span>
+                <span class="saved-party" title={partyNames(saved.tickets.map((t) => t.name), 8)}>
+                  <span class="saved-faces">
+                    {#each saved.tickets.slice(0, 4) as ticket (ticket.id)}
+                      <span class="saved-face" style={`--seat: ${playerSwatch[ticket.color] ?? playerSwatch.blue}`} use:avatarView={{ avatar: ticket.avatar, color: playerSwatch[ticket.color] ?? playerSwatch.blue, fallback: ticket.name.slice(0, 1).toUpperCase(), still: true }}></span>
+                    {/each}
+                  </span>
+                  <span class="saved-names">{partyNames(saved.tickets.map((t) => t.name))}</span>
+                </span>
+              </span>
+            </button>
+          {/each}
+        </div>
+      </section>
+    {/if}
+
     {#if resumeRow.length > 0}
       <section class="resume-row" aria-label="More from your apps">
         {#each resumeRow as item (item.key)}
@@ -376,4 +453,8 @@
       </div>
     </section>
   </section>
+{/if}
+
+{#if scanning}
+  <TicketScanner onFound={restoreSaved} onClose={() => (scanning = false)} />
 {/if}

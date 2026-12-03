@@ -225,7 +225,7 @@ describe("app.yui.js", () => {
 		const match = app.match(/permissions\s*:\s*\[([\s\S]*?)\]/);
 		const permissions = [...match[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 		expect(permissions.sort()).toEqual(
-			["assets:game", "assets:runtime", "audio.speaker", "controllers", "library", "native", "surfaces", "virtual-pads"].sort(),
+			["assets:game", "assets:runtime", "audio.speaker", "controllers", "library", "native", "sessions", "surfaces", "virtual-pads"].sort(),
 		);
 		expect(app).toContain("controllers: {}");
 		expect(app).toContain('id: "dev.genr.wiiu-arcade"');

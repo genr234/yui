@@ -422,6 +422,7 @@ class DemoBridge {
 			} as T;
 		}
 		if (method.startsWith("pad.profile.")) return this.demoProfile(method, params) as Promise<T>;
+		if (method.startsWith("sessions.")) return this.demoSessions(method, params) as T;
 		if (method.startsWith("pad.") && method !== "pad.sensitive" && method !== "pad.volume") {
 			return this.padState as T;
 		}
@@ -446,6 +447,87 @@ class DemoBridge {
 		if (method in responses) return responses[method] as T;
 
 		return undefined as T;
+	}
+
+	/** Demo only: one saved session (session tickets), restored with fake phones. */
+	private savedSession = {
+		id: "s1",
+		app_id: "dev.genr.wii-arcade",
+		app_name: "Wii Arcade",
+		key: "asset-mkwii",
+		title: "Mario Kart Wii",
+		art_url: null as string | null,
+		resume: { assetId: "mkwii", saved: true },
+		played_at: new Date(Date.now() - 26 * 3_600_000).toISOString(),
+		kiosk_name: "Lobby display",
+		restoring: false,
+		tickets: [
+			{ id: "t1", position: 0, name: "Riccardo", color: "blue", avatar: "yui:c1:0.2.1.0.1.3.1.1:33-40-14,67-40-14:50-72:50-56", slot: 1, host: true, label: "Wii Remote 1", data: { remote: 0 } },
+			{ id: "t2", position: 1, name: "Sam", color: "purple", avatar: "yui:c1:1.1.3.0.2.1.2.4:33-38-13,67-38-13:50-70:50-55", slot: 2, host: false, label: "Wii Remote 2", data: { remote: 1 } },
+			{ id: "t3", position: 2, name: "Jo", color: "teal", avatar: "🐸", slot: 3, host: false, label: "Wii Remote 3", data: { remote: 2 } },
+			{ id: "t4", position: 3, name: "Ada", color: "orange", avatar: "yui:c1:3.4.6.1.0.5.3.2:30-42-12,70-42-12:50-74:50-58", slot: 4, host: false, label: "Wii Remote 4", data: { remote: 3 } },
+		].map((ticket) => ({ ...ticket, url: `https://yui.example/t/demo${ticket.id.padStart(12, "0")}`, claimed_by: null as string | null })),
+	};
+
+	private demoSessionView() {
+		return {
+			...this.savedSession,
+			tickets: this.savedSession.tickets.map((ticket) => ({
+				...ticket,
+				claimed_by: (this.padState.players.find((p) => p.ticket_id === ticket.id)?.id as string | undefined) ?? null,
+			})),
+		};
+	}
+
+	/** Demo only: the phone holding a ticket comes back as its player. */
+	private demoClaim(ticketId: string, playerId?: string) {
+		const ticket = this.savedSession.tickets.find((t) => t.id === ticketId);
+		if (!ticket) return;
+		const id = playerId ?? `r-${ticket.id}`;
+		const others = this.padState.players.filter((p) => p.id !== id && p.ticket_id !== ticket.id);
+		this.padState = {
+			...this.padState,
+			players: [
+				...others,
+				{ id, slot: ticket.slot, name: ticket.name, color: ticket.color, avatar: ticket.avatar, host: ticket.host, speaker: ticket.host, connected: true, ticket_id: ticket.id },
+			].sort((a, b) => Number(a.slot ?? 9) - Number(b.slot ?? 9)),
+		};
+		this.emitPad();
+	}
+
+	private demoSessions(method: string, params: Record<string, unknown>) {
+		switch (method) {
+			case "sessions.list":
+				return [this.demoSessionView()];
+			case "sessions.get":
+			case "sessions.ticket":
+				return this.demoSessionView();
+			case "sessions.restore": {
+				this.savedSession.restoring = true;
+				if (!this.padState.session) {
+					this.padState = { session: { code: "KQXM", join_url: "https://yui.example/play/KQXM" }, players: [] };
+					this.startFakeWifi();
+				}
+				// Riccardo is back at once; the screenshot script (or the timers) bring the rest.
+				this.demoClaim("t1");
+				(window as any).__yuiDemoClaim = (ticketId: string) => this.demoClaim(ticketId);
+				return { saved: this.demoSessionView(), pad: this.padState };
+			}
+			case "sessions.claim":
+				this.demoClaim(String(params.ticket_id ?? ""), String(params.player_id ?? ""));
+				return this.padState;
+			case "sessions.restore.end":
+				this.savedSession.restoring = false;
+				return { ok: true };
+			case "sessions.save":
+				this.savedSession = { ...this.savedSession, played_at: new Date().toISOString() };
+				for (const fn of [...(this.listeners.get("sessions.changed") ?? [])]) fn({});
+				return this.demoSessionView();
+			case "sessions.forget":
+				return { ok: true };
+			default:
+				throw new Error(`unknown method: ${method}`);
+		}
 	}
 
 	private profileGrants = new Set<string>();

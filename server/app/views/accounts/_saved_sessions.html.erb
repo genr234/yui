@@ -1,0 +1,28 @@
+<section id="saved-sessions" class="project-section" aria-label="Saved sessions">
+  <article class="project-cell project-cell--full">
+    <h2>Saved Sessions</h2>
+    <% if saved_sessions.any? %>
+      <ul class="plain-list share-list">
+        <% saved_sessions.each do |saved| %>
+          <li>
+            <% if saved.art_url %>
+              <%= image_tag saved.art_url, class: "share-list__thumb", alt: "", loading: "lazy", width: 64, height: 64 %>
+            <% else %>
+              <span class="share-list__thumb share-list__thumb--clip" aria-hidden="true"><%= saved.tickets.size %></span>
+            <% end %>
+            <span>
+              <strong><%= saved.title %><%= " · #{saved.app_name}" if saved.app_name.present? %></strong>
+              <small>
+                <%= saved.tickets.map(&:name).to_sentence %> · <%= saved.kiosk&.name || "a removed kiosk" %> · played <%= time_ago_in_words(saved.played_at) %> ago · kept until <%= l((saved.played_at + SavedSession::LIFETIME).to_date, format: :long) %>
+              </small>
+            </span>
+            <%= button_to "Forget", account_saved_session_path(account, saved), method: :delete, class: "button button--ghost",
+              form: { data: { turbo_confirm: "Forget this session? Its tickets stop working, including any in a Wallet." } } %>
+          </li>
+        <% end %>
+      </ul>
+    <% else %>
+      <p>When a game saves who is playing, the group shows up here. Each player gets a ticket on their phone to jump back in later, with the same names, avatars and seats.</p>
+    <% end %>
+  </article>
+</section>

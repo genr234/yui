@@ -1,0 +1,46 @@
+<% content_for :title, "Secrets - Yui" %>
+<% content_for :head do %>
+  <meta name="turbo-cache-control" content="no-cache">
+<% end %>
+
+<main class="workspace workspace--secrets">
+  <section class="project-card passkey-manager" aria-labelledby="secrets-title">
+    <header class="project-card__header">
+      <div class="project-card__header-actions">
+        <%= link_to "← Back", accounts_path, class: "back-link" %>
+      </div>
+      <h1 id="secrets-title">Secrets</h1>
+    </header>
+
+    <section class="project-section" aria-labelledby="walletwallet-title">
+      <div>
+        <h2 id="walletwallet-title">WalletWallet</h2>
+        <p>Enables Apple Wallet and Google Wallet for Yui session tickets.</p>
+        <p><strong><%= @saved ? "Saved in Yui" : (@environment_key ? "Set by server environment" : "Not set") %></strong></p>
+      </div>
+    </section>
+
+    <div class="project-cell project-cell--full">
+      <%= form_with url: secrets_path, method: :patch, class: "account-form" do |form| %>
+        <div class="field">
+          <%= form.label :walletwallet_api_key, (@saved ? "New WalletWallet API key" : "WalletWallet API key") %>
+          <%= form.password_field :walletwallet_api_key, autocomplete: "new-password", required: true, maxlength: 1024, aria: { describedby: "walletwallet-key-help" } %>
+          <small id="walletwallet-key-help">Yui encrypts this key and does not show it after you save it.</small>
+        </div>
+        <div class="form-actions">
+          <%= form.submit (@saved ? "Replace key" : "Save key"), class: "button button--primary" %>
+        </div>
+      <% end %>
+
+      <% if @saved %>
+        <div class="danger-zone">
+          <% if @environment_key %>
+            <p>Removing this key switches Yui back to the server environment key.</p>
+          <% end %>
+          <%= button_to "Remove saved key", secrets_path, method: :delete, class: "button button--danger",
+            form: { class: "form-actions", data: { turbo_confirm: "Remove the WalletWallet API key saved in Yui?" } } %>
+        </div>
+      <% end %>
+    </div>
+  </section>
+</main>

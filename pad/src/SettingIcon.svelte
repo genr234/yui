@@ -13,6 +13,7 @@
     | 'link'
     | 'logout'
     | 'chevron'
+    | 'ticket'
 </script>
 
 <script lang="ts">
@@ -56,6 +57,8 @@
     <path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4" /><path d="m15 16 4-4-4-4" /><path d="M19 12H9" />
   {:else if name === 'chevron'}
     <path d="m9 6 6 6-6 6" />
+  {:else if name === 'ticket'}
+    <path d="M3 8a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v2a2 2 0 0 0 0 4v2a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-2a2 2 0 0 0 0-4z" /><path d="M14 7v2M14 11v2M14 15v2" />
   {/if}
 </svg>
 

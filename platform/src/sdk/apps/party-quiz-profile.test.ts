@@ -21,6 +21,7 @@ function setup(profileFor: (id: string) => any) {
 			joinCard: () => null,
 		},
 		profiles: { for: profileFor },
+		sessions: { on: () => () => {}, save: async () => ({}) },
 		library: { publish: async () => {}, played: async () => {} },
 		launch: { item: null },
 		ui: new Proxy({}, { get: () => () => null }),

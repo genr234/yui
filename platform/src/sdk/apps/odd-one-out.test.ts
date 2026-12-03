@@ -83,6 +83,7 @@ function setup(count = 4) {
 			haptic: async (who: string, name: string) => void buzzes.push([who, name]),
 			joinCard: () => null,
 		},
+		sessions: { on: () => () => {}, save: async () => ({}) },
 		library: { publish: async () => {}, played: async () => {} },
 		ui: new Proxy({}, { get: (_t, type: string) => (...args: any[]) => ({ type, args }) }),
 		state: (initial: any) => initial,

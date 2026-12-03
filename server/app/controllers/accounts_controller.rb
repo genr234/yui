@@ -40,6 +40,7 @@ class AccountsController < ApplicationController
     @assets = @account.assets.includes(:kiosk_assets).order(created_at: :desc)
     @linked_accounts = @account.linked_accounts.order(:label)
     @shares = @account.shares.live.includes(:kiosk, media_attachment: :blob).order(created_at: :desc).limit(60)
+    @saved_sessions = @account.saved_sessions.recent.includes(:kiosk, :tickets).limit(SavedSession::MAX_PER_ACCOUNT)
     @operations = @account.kiosk_operations
       .then { |scope| @account.operations_cleared_at.present? ? scope.where("kiosk_operations.created_at > ?", @account.operations_cleared_at) : scope }
       .order(server_seq: :desc)

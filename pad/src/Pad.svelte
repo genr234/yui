@@ -20,6 +20,9 @@
   import { emptySeat, seatExpire, seatReduce, secondsLeft, spectatorsOf, type SeatState } from './seatPass'
   import { enqueueAsk, type ProfileAsk } from './account'
   import Avatar from './Avatar.svelte'
+  import TicketSheet from './TicketSheet.svelte'
+  import { demoTicket, demoWallet } from './layout/demo'
+  import { isTicket, rememberTicket, type PadTicket } from './ticket'
   import SimGyro from './SimGyro.svelte'
   import MotionCalibration from './MotionCalibration.svelte'
   import { colorHex } from './colors'
@@ -111,6 +114,14 @@
   // True while an app or native game owns the phones (kiosk `system` `playing`).
   let playing = false
   let homeOpen = false
+  // This player's ticket once the kiosk saved the game (cable `ticket`), and its sheet.
+  let ticket: PadTicket | null = null
+  let ticketOpen = false
+  const demoTicketOn = import.meta.env.DEV && !!demoTree && new URLSearchParams(location.search).has('ticket')
+  if (demoTicketOn) {
+    ticket = demoTicket(location.origin)
+    ticketOpen = true
+  }
   let guideOpen = false
   let reactOpen = false
   // Everyone else in the session (kiosk `players`), for the poke list.
@@ -551,6 +562,16 @@
         },
         control: onControl,
         player: (p) => (player = p),
+        ticket: (t, show) => {
+          if (!isTicket(t)) return
+          ticket = t
+          if (!sim) rememberTicket(localStorage, t)
+          if (show) {
+            homeOpen = false
+            ticketOpen = true
+            playHaptic({ name: 'success' })
+          }
+        },
         input: (ready) => {
           if (!ready) model.releaseAll()
           loop.setEnabled(ready)
@@ -915,6 +936,11 @@
       onVibration={changeVibration}
       onSpeaker={(channel) => send(channel ? { t: 'system', action: 'be_speaker', channel } : { t: 'system', action: 'be_speaker' })}
       onAvatar={changeAvatar}
+      {ticket}
+      onTicket={() => {
+        homeOpen = false
+        ticketOpen = true
+      }}
       {accountName}
       onAccountUse={accountUse}
       onAccountForget={accountForget}
@@ -928,6 +954,9 @@
       onSeatCancel={() => send({ t: 'seat_cancel' })}
       onSeatDismiss={() => setSeat({ ...seat, result: null })}
     />
+  {/if}
+  {#if ticketOpen && ticket}
+    <TicketSheet {ticket} wallet={demoTicketOn ? demoWallet : null} onClose={() => (ticketOpen = false)} />
   {/if}
   {#if reactOpen && !homeOpen}
     <ReactSheet {player} {peers} {sensitive} onReact={reactWith} onPoke={pokePlayer} onClose={() => (reactOpen = false)} />

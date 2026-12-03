@@ -29,6 +29,8 @@ export interface Player {
   avatar?: string | null;
   /** This player plays as a Yui account this session (plan 10). Never says which account. */
   account_linked?: boolean;
+  /** The session ticket this player holds: saved with it, or opened to come back as its player. */
+  ticket_id?: string | null;
 }
 
 const AVATAR_IMAGE_PREFIXES = ["data:image/jpeg;base64,", "data:image/webp;base64,"];

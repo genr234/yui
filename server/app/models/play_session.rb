@@ -168,6 +168,7 @@ class PlaySession < ApplicationRecord
     update!(ended_at: Time.current)
     # Avatars (selfies especially) live only as long as the session.
     players.where.not(avatar: nil).update_all(avatar: nil, updated_at: Time.current)
+    SavedSession.where(restoring_play_session_id: id).update_all(restoring_play_session_id: nil, updated_at: Time.current)
     players.active.find_each do |player|
       PlaySessionChannel.broadcast_to(player, { type: "session_ended" })
       player.disconnect_later
@@ -192,6 +193,51 @@ class PlaySession < ApplicationRecord
     seated&.broadcast_updated
     PlaySessionChannel.broadcast_to(player, { type: "kicked" })
     player.disconnect_later
+  end
+
+  # The saved session this play session's "Welcome back" screen shows, or nil.
+  def restoring_saved_session
+    SavedSession.find_by(restoring_play_session_id: id) if active?
+  end
+
+  # A phone opened a ticket of the saved session being restored here: the
+  # player becomes that ticket's player again. Name, colour and avatar come
+  # from the ticket, the ticket's seat is taken back when nobody else holds
+  # it, and a host ticket brings the host role along. A ticket already
+  # claimed by another phone moves to this one: the newest phone wins, so a
+  # flat battery never locks anyone out of their seat. Returns the player.
+  def claim_ticket!(player, ticket)
+    raise ArgumentError, "player is not in this session" unless player.play_session_id == id
+    raise ArgumentError, "ticket is not being restored here" unless ticket.saved_session.restoring_in?(self)
+
+    previous = players.active.where(session_ticket_id: ticket.id).where.not(id: player.id).to_a
+    begin
+      transaction do
+        # A phone that had this ticket gives it up, and its colour with it.
+        previous.each do |other|
+          other.session_ticket = nil
+          if other.color == ticket.color
+            taken = players.active.where.not(id: [ player.id, other.id ]).pluck(:color) << ticket.color
+            other.color = Player::COLORS.find { |color| !taken.include?(color) } || other.color
+          end
+          other.save!
+        end
+        player.assign_attributes(name: ticket.name, avatar: ticket.avatar, session_ticket: ticket,
+          color: free_color(ticket.color, except: player))
+        seat_free = ticket.slot && !players.active.where(slot: ticket.slot).where.not(id: player.id).exists?
+        player.slot = ticket.slot if seat_free
+        player.save!
+      end
+    rescue ActiveRecord::RecordNotUnique
+      # The seat was taken in the same moment: keep the one the player had.
+      player.reload
+      player.update!(name: ticket.name, avatar: ticket.avatar, session_ticket: ticket,
+        color: free_color(ticket.color, except: player))
+    end
+    transfer_host!(player) if ticket.host? && !player.reload.host?
+    previous.each { |other| other.reload.broadcast_updated }
+    player.reload.broadcast_updated
+    player
   end
 
   # Why a seat pass was refused; `code` is what the kiosk API returns.

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import type { Node, Player } from '@yui/protocol'
-  import { ApiError, codeFromPath, friendlyError, getInfo, join, linkAccount, simSlotFromQuery, type SessionInfo } from './api'
+  import { ApiError, codeFromPath, friendlyError, getInfo, join, joinWithTicket, linkAccount, simSlotFromQuery, type SessionInfo } from './api'
   import { COLOR_NAMES, colorHex } from './colors'
   import Pad from './Pad.svelte'
   import Avatar from './Avatar.svelte'
@@ -12,25 +12,35 @@
   import { forgetCode, rememberCode } from './platform/pwa'
   import Icon from './Icon.svelte'
   import { rememberAvatar, startingAvatar } from './avatar'
-  import { demoGamepad, demoRemote, demoShell, demoSurface, demoTree } from './layout/demo'
+  import { demoGamepad, demoRemote, demoShell, demoSurface, demoTicket, demoTree, demoWallet } from './layout/demo'
+  import TicketCard from './TicketCard.svelte'
+  import TicketPage from './TicketPage.svelte'
+  import { rememberTicket, ticketFromPath, ticketFromQuery } from './ticket'
   import { unlockAudio } from './platform/sound'
 
-  type Screen = 'home' | 'loading' | 'not_found' | 'join' | 'joined' | 'error' | 'kicked' | 'ended' | 'closed'
+  type Screen = 'home' | 'loading' | 'not_found' | 'join' | 'joined' | 'error' | 'kicked' | 'ended' | 'closed' | 'ticket'
 
   const demoName = import.meta.env.DEV ? new URLSearchParams(location.search).get('demo') : null
   const demos: Record<string, Node> = { layout: demoTree, gamepad: demoGamepad, remote: demoRemote, shell: demoShell, surface: demoSurface }
   const demo: Node | null = (demoName && demos[demoName]) || null
   const code = codeFromPath()
   const simSlot = simSlotFromQuery()
+  // /t/<token>: a session ticket's page. `?ticket=` on a join link: jump back in as that ticket's player.
+  const ticketPage = typeof location === 'undefined' ? null : ticketFromPath(location.pathname)
+  let ticketToken = typeof location === 'undefined' ? null : ticketFromQuery(location.search)
+  // Dev previews of the ticket page (`?demo=ticket`) and the "Welcome back" join (`?demo=rejoin`).
+  const demoTicketPage = demoName === 'ticket' ? { ticket: demoTicket(location.origin), play_code: null, wallet: demoWallet } : null
 
   // A scanned kiosk link carries a `?t=` the code no longer needs: drop it, so
   // the address (and a home-screen icon added from here) is just /play/<CODE>.
-  if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('t')) {
+  function dropParam(name: string) {
     const params = new URLSearchParams(location.search)
-    params.delete('t')
+    if (!params.has(name)) return
+    params.delete(name)
     const rest = params.toString()
     history.replaceState(history.state, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash}`)
   }
+  if (typeof location !== 'undefined') dropParam('t')
 
   let screen: Screen = 'loading'
   let info: SessionInfo | null = null
@@ -69,6 +79,15 @@
   $: canJoin = name.trim().length > 0 && !!color && !busy
 
   async function load() {
+    if (ticketPage || demoTicketPage) {
+      screen = 'ticket'
+      return
+    }
+    if (demoName === 'rejoin') {
+      info = { code: 'DEMO', kiosk_name: 'Hack Club HQ', player: null, colors_taken: [], ticket: demoTicket(location.origin) }
+      screen = 'join'
+      return
+    }
     if (!code) {
       // /play with no code: the installed app's start page.
       screen = 'home'
@@ -76,15 +95,58 @@
     }
     screen = 'loading'
     try {
-      info = await getInfo(code)
+      info = await getInfo(code, ticketToken)
       if (!simSlot) rememberCode(code)
       player = info.player
       accountName = info.account_name ?? null
-      screen = player ? 'joined' : 'join'
+      if (ticketToken && !info.ticket) {
+        // Not this kiosk's saved game (or it already started): an ordinary join.
+        forgetTicketLink()
+        error = friendlyError(new ApiError(409, 'ticket_not_here'))
+      } else if (info.ticket && player?.ticket_id === info.ticket.id) {
+        forgetTicketLink() // already back as this player
+      }
+      screen = player && !info?.ticket ? 'joined' : 'join'
       if (!player && simSlot) await submit()
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) showNotFound()
       else screen = 'error'
+    }
+  }
+
+  /** The join link's ticket is used up (or not for here): the address goes back to /play/<CODE>. */
+  function forgetTicketLink() {
+    ticketToken = null
+    if (info) info = { ...info, ticket: null }
+    dropParam('ticket')
+  }
+
+  /** One tap: name, colour, avatar and seat come from the ticket. */
+  async function jumpBack() {
+    const ticket = info?.ticket
+    if (!code || !ticketToken || !ticket || busy) return
+    busy = true
+    error = ''
+    unlockAudio()
+    try {
+      player = (await joinWithTicket(code, ticketToken)).player
+      if (!simSlot) {
+        rememberTicket(storage, ticket)
+        try {
+          localStorage.setItem('yui_pad_name', ticket.name)
+        } catch {
+          /* storage unavailable */
+        }
+      }
+      forgetTicketLink()
+      screen = 'joined'
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'kicked') screen = 'kicked'
+      else if (e instanceof ApiError && e.status === 404) showNotFound()
+      else if (e instanceof ApiError && e.code === 'ticket_not_here') await load().catch(() => {})
+      else error = friendlyError(e)
+    } finally {
+      busy = false
     }
   }
 
@@ -164,6 +226,8 @@
       <section class="center">
         <div class="spinner" aria-label="Loading"></div>
       </section>
+    {:else if screen === 'ticket'}
+      <TicketPage token={ticketPage ?? ''} demo={demoTicketPage} />
     {:else if screen === 'home'}
       <PadHome go={(path) => location.assign(path)} />
     {:else if screen === 'not_found'}
@@ -196,6 +260,21 @@
         <h1>Can't reach the kiosk</h1>
         <p class="muted">Check your connection and try again.</p>
         <button class="primary" on:click={load}>Retry</button>
+      </section>
+    {:else if screen === 'join' && info?.ticket}
+      {@const ticket = info.ticket}
+      <section class="rejoin">
+        <p class="eyebrow">Welcome back</p>
+        <h1>Jump back in</h1>
+        <p class="muted">{info.kiosk_name || 'The kiosk'} is bringing back {ticket.title}. You'll be {ticket.name} again, in the same seat.</p>
+        <div class="rejoin-ticket"><TicketCard {ticket} qr={false} /></div>
+        <div class="join-bar">
+          {#if error}<p class="err" role="alert">{error}</p>{/if}
+          <button class="primary" type="button" disabled={busy} on:click={jumpBack}>{busy ? 'Joining…' : `I'm ${ticket.name}, let's go`}</button>
+          <button class="link not-me" type="button" disabled={busy} on:click={() => (forgetTicketLink(), (screen = player ? 'joined' : 'join'))}
+            >Not {ticket.name}? Join as someone else</button
+          >
+        </div>
       </section>
     {:else if screen === 'join'}
       <form class="join" on:submit|preventDefault={submit}>
@@ -313,8 +392,16 @@
     justify-content: center;
     text-align: center;
   }
-  .join {
+  .join,
+  .rejoin {
     justify-content: center;
+  }
+  .rejoin-ticket {
+    --ticket-behind: var(--kit-sky);
+  }
+  .link.not-me {
+    align-self: center;
+    color: #fff;
   }
   .creature {
     display: flex;

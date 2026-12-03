@@ -117,6 +117,8 @@ export type YuiContext = {
 	wakeLock: YuiWakeLockApi;
 	/** The kiosk's own camera (permission `camera`). */
 	camera: YuiCameraApi;
+	/** Who is playing, saved so the group can pick up later (permission `sessions`). */
+	sessions: YuiSessionsApi;
 	/** What the shell opened this app for, e.g. a library title from Jump back in. */
 	launch: { item: YuiLaunchItem | null };
 	log: Console;
@@ -377,6 +379,8 @@ export type YuiPlayer = {
 	connected: boolean;
 	/** Playing as a Yui account this session. Never says which account. */
 	accountLinked: boolean;
+	/** The session ticket this player holds (`ctx.sessions`): saved with it, or opened to come back as its player. */
+	ticketId: string | null;
 	/** What this phone can do, once it has said hello. */
 	caps?: { motion: boolean; haptics: boolean; video: boolean };
 	/** True when the phone's link goes through a relay (higher latency). */
@@ -577,4 +581,72 @@ export type YuiSavesApi = {
 	get(key: string, options?: YuiSaveOptions): Promise<(YuiSaveEntry & { data: Uint8Array }) | null>;
 	list(options?: YuiSaveOptions): Promise<YuiSaveEntry[]>;
 	delete(key: string, options?: YuiSaveOptions): Promise<void>;
+};
+
+/** One player to put on a session ticket, in the order the app wants them. */
+export type YuiSessionSeatInput = {
+	player: YuiPlayerRef;
+	/** The app's name for the seat, shown on the ticket: "Wii Remote 1", "Blue team". */
+	label?: string;
+	/** Anything the app needs to put the player back, as JSON (up to 2 KB). */
+	data?: unknown;
+};
+
+export type YuiSessionSave = {
+	/**
+	 * What was played, e.g. the library title id. Saving the same key again
+	 * while the app is open updates that saved session; a player who stays
+	 * keeps their ticket.
+	 */
+	key: string;
+	title: string;
+	/** An http(s) picture of the game for Jump back in and the tickets. */
+	art?: string;
+	/** What the app needs to continue, as JSON (up to 16 KB). It comes back in `restore`. */
+	resume?: unknown;
+	/** Default: every seated, connected player in seat order. */
+	seats?: YuiSessionSeatInput[];
+	/** Open the ticket on the players' phones now (the game ended). Otherwise it waits in their menu. */
+	show?: boolean;
+};
+
+export type YuiSavedSessionInfo = {
+	id: string;
+	key: string;
+	tickets: Array<{ id: string; playerId: string | null; name: string; label: string | null; url: string }>;
+};
+
+export type YuiRestoredSeat = {
+	/** The ticket id; a player who comes back later carries it as `player.ticketId`. */
+	ticket: string;
+	position: number;
+	name: string;
+	color: string;
+	label: string | null;
+	data: unknown;
+	/** Who holds this seat now, or null when they did not come back (yet). */
+	player: YuiPlayer | null;
+	playerId: string | null;
+};
+
+export type YuiRestoredSession = {
+	id: string;
+	key: string;
+	title: string;
+	resume: unknown;
+	savedAt: string;
+	seats: YuiRestoredSeat[];
+};
+
+/**
+ * `ctx.sessions`: save who is playing so the same group can pick the game up
+ * later. Each player gets a ticket on their phone (and in their Wallet). When
+ * the kiosk brings a saved session back (Jump back in, or a ticket held up to
+ * its camera), the platform shows each player's QR code, seats everyone as
+ * they were, and then fires `restore`.
+ */
+export type YuiSessionsApi = {
+	save(session: YuiSessionSave): Promise<YuiSavedSessionInfo>;
+	/** The group is back: start the game from `resume`, with each seat's player. Fires at most once per launch. */
+	on(event: "restore", handler: (session: YuiRestoredSession) => void): () => void;
 };

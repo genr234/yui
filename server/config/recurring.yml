@@ -28,3 +28,6 @@ production:
   purge_shares:
     class: PurgeSharesJob
     schedule: every hour at minute 37
+  purge_saved_sessions:
+    class: PurgeSavedSessionsJob
+    schedule: every day at 4:20am

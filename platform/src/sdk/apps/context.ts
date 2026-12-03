@@ -16,6 +16,7 @@ import { yuiControllersRuntime } from "./controllers-runtime";
 import { createSurfacesHost } from "./surfaces";
 import { createCameraHost } from "./camera";
 import { createProfilesHost, registerProfilesHost } from "./profiles";
+import { createSessionsHost, registerSessionsHost } from "./sessions";
 import { createWebHost, listenForEmbeds, registerWebHost } from "./web";
 import { yuiProfilesRuntime } from "./profiles-runtime";
 import { isPermissionDeclared, isPermissionGranted, requestAppPermission } from "./permissions";
@@ -234,6 +235,11 @@ export function createYuiContext(app: YuiSimpleApp, onRender: () => void): YuiCo
 	// ctx.camera: the host owns the stream; it stops when the app closes.
 	const cameraHost = createCameraHost(app, ensurePermission, requireGrantedPermission);
 	disposables.add(() => cameraHost.dispose());
+
+	// ctx.sessions: save who is playing; a saved session the shell opened
+	// this app for is brought back (the "Welcome back" screen) right away.
+	const sessionsHost = createSessionsHost(app, ensurePermission, controllersHost);
+	disposables.add(() => sessionsHost.dispose());
 
 	// ctx.profiles exists only when the manifest declares `profiles`.
 	const profilesHost = isPermissionDeclared(app, "profiles") ? createProfilesHost(app, ensurePermission) : undefined;
@@ -486,6 +492,7 @@ export function createYuiContext(app: YuiSimpleApp, onRender: () => void): YuiCo
 			},
 		},
 		surfaces: surfacesHost.api,
+		sessions: sessionsHost.api,
 		wakeLock: {
 			request: (reason) => wakeLocks.request(reason),
 		},
@@ -511,6 +518,7 @@ export function createYuiContext(app: YuiSimpleApp, onRender: () => void): YuiCo
 		},
 	};
 	registerControllersHost(ctx, controllersHost);
+	registerSessionsHost(ctx, sessionsHost);
 	if (profilesHost) registerProfilesHost(ctx, profilesHost);
 	return ctx;
 }

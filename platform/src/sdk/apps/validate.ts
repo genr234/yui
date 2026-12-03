@@ -14,6 +14,7 @@ const allowedPermissions = new Set<YuiPermission>([
 	"virtual-pads",
 	"surfaces",
 	"controllers",
+	"sessions",
 	"profiles",
 	"audio.speaker",
 	"saves",

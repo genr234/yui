@@ -6,7 +6,7 @@ export default {
   icon: "🖍️",
   category: "Games",
   description: "Ognuno disegna un tratto di una parola segreta. Uno di voi non la conosce: riuscite a scoprirlo?",
-  permissions: ["controllers", "library"],
+  permissions: ["controllers", "library", "sessions"],
 
   // Declaring controllers gives this app the phones while it is open.
   controllers: {},
@@ -277,6 +277,20 @@ export default {
       state.scores = scores;
       state.result = { ...state.result, gains };
       state.phase = "reveal";
+      if (!isLast()) saveSession(state.round + 1, false);
+    }
+
+    // Everyone's score, saved so the same group can pick the game up later;
+    // each player gets a ticket on their phone.
+    function saveSession(round, show) {
+      const seats = pad.players
+        .filter((p) => p.connected !== false)
+        .sort((a, b) => (a.slot ?? 9) - (b.slot ?? 9))
+        .slice(0, MAX_PLAYERS)
+        .map((player) => ({ player, data: { score: state.scores[player.id] ?? 0 } }));
+      if (seats.length < MIN_PLAYERS) return;
+      const title = round > 0 ? `L'Intruso · round ${round + 1}` : "L'Intruso";
+      ctx.sessions.save({ key: "classic", title, resume: { round }, seats, show }).catch((error) => ctx.log.warn("could not save the session", error));
     }
 
     function abortRound(why) {
@@ -294,12 +308,27 @@ export default {
         const top = Math.max(0, ...pad.players.map((p) => state.scores[p.id] ?? 0));
         for (const p of pad.players) buzz(p.id, top > 0 && (state.scores[p.id] ?? 0) === top ? "win" : "tap");
         ctx.library.played("classic", { progress: 1 }).catch(() => {});
+        // Finished: the tickets bring the same group back for a rematch.
+        saveSession(0, true);
         return;
       }
       state.round += 1;
       ctx.library.played("classic", { progress: state.round / ROUNDS }).catch(() => {});
       beginRound();
     }
+
+    // The group came back with their tickets: the next round, scores as they were.
+    ctx.sessions.on("restore", (session) => {
+      const round = Number(session.resume && session.resume.round);
+      state.round = Number.isInteger(round) && round >= 0 && round < ROUNDS ? round : 0;
+      const scores = {};
+      if (state.round > 0) {
+        for (const seat of session.seats) if (seat.playerId) scores[seat.playerId] = Number(seat.data && seat.data.score) || 0;
+      }
+      state.scores = scores;
+      used.clear();
+      beginRound();
+    });
 
     function restart() {
       state.round = 0;

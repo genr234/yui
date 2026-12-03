@@ -6,7 +6,7 @@ export default {
   icon: "🎮",
   category: "Games",
   description: "Wii and GameCube games from your library. Every phone is a motion remote.",
-  permissions: ["controllers", "virtual-pads", "assets:game", "assets:runtime", "native", "audio.speaker", "library"],
+  permissions: ["controllers", "virtual-pads", "assets:game", "assets:runtime", "native", "audio.speaker", "library", "sessions"],
 
   // Declaring controllers gives this app the phones while it is open.
   controllers: {},
@@ -136,6 +136,8 @@ export default {
         return;
       }
       const saved = Boolean(options && options.saved) && Boolean(game.gameId);
+      // A group brought back from a ticket: each player takes their own remote.
+      const restoredSeats = options && Array.isArray(options.seats) ? options.seats : null;
       const mine = ++attempt;
       nativeSession = null;
       state.phase = "starting";
@@ -144,14 +146,15 @@ export default {
       pendingStart = null;
       try {
         // The host is Wii Remote 1; everyone else follows in join order.
-        const players = pad.players
+        const seating = restoredSeats || pad.players
           .filter((player) => player.connected)
           .sort((a, b) => Number(b.host) - Number(a.host))
-          .slice(0, PLAYER_SLOTS);
+          .slice(0, PLAYER_SLOTS)
+          .map((player, slot) => ({ player, slot }));
         padAddresses.length = 0;
         state.slots = {};
-        for (let slot = 0; slot < players.length; slot++) {
-          await attachPlayer(players[slot], slot);
+        for (const { player, slot } of seating) {
+          await attachPlayer(player, slot);
           if (mine !== attempt) return;
         }
         systemPadAddress = (await ctx.virtualPads.systemPad()).address;
@@ -176,6 +179,7 @@ export default {
         if (state.phase !== "starting") return; // a status event already moved on
         state.phase = "playing";
         markPlayed(game, Boolean(state.history[game.id] && state.history[game.id].saved));
+        saveSession(game, false);
       } catch (error) {
         if (mine !== attempt) return;
         attempt++;
@@ -245,13 +249,30 @@ export default {
       ended(status);
     });
 
+    // Who holds which Wii Remote, saved with the game so the same group can
+    // pick it up later: every player gets a ticket on their phone. Saving
+    // again (on quit) updates it; `show` opens the ticket on the phones.
+    function saveSession(game, show) {
+      const seats = Object.entries(state.slots)
+        .sort((a, b) => a[1] - b[1])
+        .map(([player, remote]) => ({ player, label: `Wii Remote ${remote + 1}`, data: { remote } }));
+      if (!seats.length) return;
+      const resume = { assetId: game.id, saved: Boolean(state.history[game.id] && state.history[game.id].saved) };
+      ctx.sessions
+        .save({ key: libraryIdFor(game.id), title: game.title, art: game.cover || undefined, resume, seats, show })
+        .catch((error) => ctx.log.warn("could not save the session", errorText(error)));
+    }
+
     // Save a state, give the emulator a moment to write it, then stop.
     async function quit() {
       if (state.phase !== "playing") return;
       const game = state.current;
       state.phase = "stopping";
       await tapSystem(SYSTEM_BUTTONS.saveState);
-      if (game) markPlayed(game, true);
+      if (game) {
+        markPlayed(game, true);
+        saveSession(game, true);
+      }
       await sleep(1500);
       try {
         await ctx.native.stop();
@@ -277,8 +298,17 @@ export default {
         }
         return;
       }
-      start(game, { saved: pendingStart.saved });
+      start(game, { saved: pendingStart.saved, seats: pendingStart.seats });
     }
+
+    // The group came back with their tickets: the same game, from its save
+    // state, with everyone on the Wii Remote they had.
+    ctx.sessions.on("restore", (session) => {
+      const resume = session.resume || {};
+      if (!resume.assetId) return;
+      pendingStart = { assetId: String(resume.assetId), saved: resume.saved !== false, seats: restoredSeating(session.seats) };
+      maybeStartPending();
+    });
 
     // Opened from Jump back in: resume that game.
     if (launchItem) {
@@ -960,4 +990,23 @@ function seatHandoffs(seats, players, remotes) {
 		if (taker && remotes[taker.id] !== remote) out.push({ giver: giver.id, to: taker.id, remote });
 	}
 	return out;
+}
+
+/**
+ * Wii Remotes for the players of a restored session: each takes the remote
+ * saved on their ticket (data.remote), or their position when it has none.
+ * Seats nobody came back for stay empty; a remote is given out once.
+ */
+function restoredSeating(seats) {
+	const out = [];
+	const used = new Set();
+	for (const seat of Array.isArray(seats) ? seats : []) {
+		if (!seat || !seat.player || seat.player.connected === false) continue;
+		const wanted = Number(seat.data && seat.data.remote);
+		const slot = Number.isInteger(wanted) && wanted >= 0 && wanted < PLAYER_SLOTS ? wanted : seat.position;
+		if (!Number.isInteger(slot) || slot < 0 || slot >= PLAYER_SLOTS || used.has(slot)) continue;
+		used.add(slot);
+		out.push({ player: seat.player, slot });
+	}
+	return out.sort((a, b) => a.slot - b.slot);
 }

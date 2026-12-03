@@ -19,6 +19,8 @@ export type PadPlayer = {
 	input_hz?: number;
 	/** A creature recipe, or from older pads an emoji or a selfie data URL (contracts §2). Render it with `mountAvatar` from `avatar/`. */
 	avatar?: string | null;
+	/** The session ticket this player holds (sdk/sessions.ts): saved with it, or opened to come back as its player. */
+	ticket_id?: string | null;
 };
 
 /** How a phone's link feels: good under 60 ms, ok under 150 ms, slow above. */

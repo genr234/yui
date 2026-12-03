@@ -50,6 +50,7 @@ export function yuiControllersRuntime(backend: ControllersBackend): ControllersR
 			speaker: Boolean(player.speaker),
 			connected: player.connected !== false,
 			accountLinked: Boolean(player.account_linked),
+			ticketId: typeof player.ticket_id === "string" && player.ticket_id ? player.ticket_id : null,
 			...(player.caps && typeof player.caps === "object"
 				? { caps: { motion: Boolean(player.caps.motion), haptics: Boolean(player.caps.haptics), video: Boolean(player.caps.video) } }
 				: {}),
@@ -98,7 +99,7 @@ export function yuiControllersRuntime(backend: ControllersBackend): ControllersR
 	}
 
 	function playerFor(id: string) {
-		return players.find((p) => p.id === id) ?? { id, slot: null, name: "", color: "", host: false, speaker: false, connected: true, accountLinked: false };
+		return players.find((p) => p.id === id) ?? { id, slot: null, name: "", color: "", host: false, speaker: false, connected: true, accountLinked: false, ticketId: null };
 	}
 
 	function idOf(player: any) {

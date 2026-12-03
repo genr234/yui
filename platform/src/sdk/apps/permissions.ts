@@ -68,6 +68,11 @@ const permissionCopy: Record<string, { label: string; description: string }> = {
 		label: "Phone controllers",
 		description: "See who joined from their phone, show them controls, and receive their input.",
 	},
+	sessions: {
+		label: "Session tickets",
+		description:
+			"Remember who is playing (names, colours, avatars and order) so the group can pick up later, and give each player a ticket to come back with.",
+	},
 	profiles: {
 		label: "Player profiles",
 		description: "Save each player's progress to their Yui account, if they allow it on their phone.",
@@ -204,6 +209,13 @@ export function getAppPermissionState(appId: string) {
 	return readState()[appId] ?? {};
 }
 
+/**
+ * The prompt open for each app. The kiosk shows one prompt at a time, so a
+ * request that comes while one is open waits for it and then looks again:
+ * "Allow all" usually answers it too.
+ */
+const openPrompts = new Map<string, Promise<void>>();
+
 export function requestAppPermission(app: YuiSimpleApp, permission: YuiPermission): Promise<boolean> {
 	if (!isPermissionDeclared(app, permission)) {
 		return Promise.resolve(false);
@@ -219,7 +231,10 @@ export function requestAppPermission(app: YuiSimpleApp, permission: YuiPermissio
 		return Promise.resolve(false);
 	}
 
-	return new Promise((resolve) => {
+	const open = openPrompts.get(app.id);
+	if (open) return open.then(() => requestAppPermission(app, permission));
+
+	const answer = new Promise<boolean>((resolve) => {
 		const pending = declaredPermissions(app).filter(
 			(item) => !hasPermissionDecision(app.id, item) && !isAdminOnlyPermission(item),
 		);
@@ -243,4 +258,9 @@ export function requestAppPermission(app: YuiSimpleApp, permission: YuiPermissio
 			}),
 		);
 	});
+	const settled = answer.then(() => {
+		openPrompts.delete(app.id);
+	});
+	openPrompts.set(app.id, settled);
+	return answer;
 }

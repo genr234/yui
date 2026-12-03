@@ -6,7 +6,7 @@ export default {
   icon: "❓",
   category: "Games",
   description: "A quick quiz for the room. Every phone gets its own buttons, in its own order.",
-  permissions: ["controllers", "library", "profiles"],
+  permissions: ["controllers", "library", "profiles", "sessions"],
 
   // Declaring controllers gives this app the phones while it is open.
   controllers: {},
@@ -81,6 +81,20 @@ export default {
       }
       state.scores = scores;
       state.phase = "reveal";
+      // Mid-quiz the group can stop and pick up at the next question.
+      if (state.round + 1 < questions.length) saveSession({ round: state.round + 1 }, false);
+    }
+
+    // Everyone's place and score, saved so the same group can pick the quiz
+    // up later; each player gets a ticket on their phone.
+    function saveSession(resume, show) {
+      const seats = pad.players
+        .filter((player) => player.connected)
+        .sort((a, b) => (a.slot ?? 9) - (b.slot ?? 9))
+        .map((player) => ({ player, data: { score: state.scores[player.id] ?? 0 } }));
+      if (!seats.length) return;
+      const title = resume.round > 0 ? `Party Quiz · question ${resume.round + 1}` : "Party Quiz";
+      ctx.sessions.save({ key: "classic", title, resume, seats, show }).catch((error) => ctx.log.warn("could not save the session", error));
     }
 
     // Linked players keep their best score in their Yui account profile.
@@ -125,6 +139,8 @@ export default {
         for (const p of pad.players) buzz(p.id, top > 0 && (state.scores[p.id] ?? 0) === top ? "win" : "tap");
         saveBests();
         ctx.library.played("classic", { progress: 1, resume: { round: 0 } }).catch(() => {});
+        // Finished: the tickets bring the same group back for a rematch.
+        saveSession({ round: 0 }, true);
         return;
       }
       state.round += 1;
@@ -139,6 +155,22 @@ export default {
       publish();
       startRound();
     }
+
+    // The group came back with their tickets: the next question, with
+    // everyone's score as it was.
+    ctx.sessions.on("restore", (session) => {
+      const round = Number(session.resume && session.resume.round);
+      state.round = Number.isInteger(round) && round >= 0 && round < questions.length ? round : 0;
+      const scores = {};
+      if (state.round > 0) {
+        for (const seat of session.seats) {
+          if (seat.playerId) scores[seat.playerId] = Number(seat.data && seat.data.score) || 0;
+        }
+      }
+      state.scores = scores;
+      state.best = {};
+      startRound();
+    });
 
     // Per-player layouts: re-run whenever ctx.state or the players change.
     pad.layout((player) => {

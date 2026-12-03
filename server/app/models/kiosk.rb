@@ -6,6 +6,7 @@ class Kiosk < ApplicationRecord
 
   # Yui Pad play sessions
   has_many :play_sessions, dependent: :destroy
+  has_many :saved_sessions, dependent: :nullify
   # Asset library sync state (Phase 4).
   has_many :kiosk_assets, dependent: :delete_all
   # Controller health reported with POST /api/kiosk/telemetry.

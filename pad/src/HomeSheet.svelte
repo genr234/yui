@@ -10,6 +10,7 @@
   import SeatGive from './SeatGive.svelte'
   import SettingIcon from './SettingIcon.svelte'
   import { emptySeat, type SeatState } from './seatPass'
+  import { seatLabel, type PadTicket } from './ticket'
 
   export let player: Player
   export let kioskName = ''
@@ -43,6 +44,10 @@
   export let onAccountForget: () => Promise<void> = async () => {}
   /** Redeem a phone code. */
   export let onAccountLink: (code: string) => Promise<void> = async () => {}
+
+  /** This player's ticket, once the kiosk saved the game. */
+  export let ticket: PadTicket | null = null
+  export let onTicket: () => void = () => {}
 
   /** Pass your seat (see seatPass.ts): spectators this phone may offer its seat to. */
   export let spectators: Peer[] = []
@@ -234,6 +239,19 @@
                 <span class="set-chevron"><SettingIcon name="chevron" size={18} /></span>
               </button>
             {/if}
+          </div>
+        </section>
+      {/if}
+
+      {#if ticket}
+        <section class="set-section" aria-label="Saved game">
+          <h3 class="set-title">Saved game</h3>
+          <div class="set-group">
+            <button class="set-row" type="button" on:click={onTicket}>
+              <span class="set-badge"><SettingIcon name="ticket" /></span>
+              <span class="set-label"><span>Your ticket</span><span class="set-sub">{ticket.title} · {seatLabel(ticket)}</span></span>
+              <span class="set-chevron"><SettingIcon name="chevron" size={18} /></span>
+            </button>
           </div>
         </section>
       {/if}

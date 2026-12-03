@@ -6,7 +6,7 @@ export default {
   icon: "👾",
   category: "Games",
   description: "Classic console games from your library, played in the browser. Every phone is a controller.",
-  permissions: ["controllers", "assets:game", "assets:runtime", "library", "saves", "profiles"],
+  permissions: ["controllers", "assets:game", "assets:runtime", "library", "saves", "profiles", "sessions"],
   web: { runtimes: ["emulatorjs"] },
 
   // Declaring controllers gives this app the phones while it is open.
@@ -168,6 +168,7 @@ export default {
       }
       state.loaded = true;
       sendView();
+      maybeRestore();
       maybeResumeLaunch();
     }
 
@@ -369,7 +370,8 @@ export default {
       state.current = game;
       state.error = "";
       state.hostView = "games";
-      state.ports = assignPorts(pad.players, system);
+      // A group brought back from a ticket keeps its controller ports.
+      state.ports = assignPorts(pad.players, system, (options && options.ports) || {});
       state.loadingLabel = game.available ? "" : fetchLabel(game);
       lastSramHash = "";
       // Show the loading screen straight away; everything below runs behind it.
@@ -409,6 +411,7 @@ export default {
         });
         post({ type: "ports", ports: state.ports });
         markPlayed(game);
+        saveSession(game, false);
       } catch (error) {
         if (!stillHere()) return;
         state.error = errorText(error);
@@ -431,14 +434,56 @@ export default {
       sendView();
     }
 
+    // Who plays which controller port, saved with the game so the same group
+    // can pick it up later; every player gets a ticket. Saving again (on quit)
+    // updates it, and `show` opens the ticket on the phones.
+    function saveSession(game, show) {
+      const seats = Object.entries(state.ports)
+        .sort((a, b) => a[1] - b[1])
+        .map(([player, port]) => ({ player, label: `Controller ${port + 1}`, data: { port } }));
+      if (!seats.length) return;
+      ctx.sessions
+        .save({ key: libraryIdFor(game.id), title: game.title, art: /^https?:/.test(game.cover || "") ? game.cover : undefined, resume: { assetId: game.id }, seats, show })
+        .catch((error) => ctx.log.warn("could not save the session", errorText(error)));
+    }
+
     async function quit() {
       if (state.phase === "lobby") return;
       if (state.phase === "playing") {
         await saveSram();
         await saveState(false);
+        if (state.current) saveSession(state.current, true);
       }
       post({ type: "stop" });
       backToLobby();
+    }
+
+    // The group came back with their tickets: continue the same game, each
+    // player on the controller port they had.
+    let pendingRestore = null;
+    ctx.sessions.on("restore", (session) => {
+      const assetId = session.resume && session.resume.assetId;
+      if (!assetId) return;
+      const ports = {};
+      for (const seat of session.seats || []) {
+        const port = seat.data && seat.data.port;
+        if (seat.playerId && Number.isInteger(port)) ports[seat.playerId] = port;
+      }
+      pendingRestore = { assetId: String(assetId), ports };
+      maybeRestore();
+    });
+    function maybeRestore() {
+      if (!pendingRestore || state.phase !== "lobby" || !state.loaded) return;
+      const game = gameById(pendingRestore.assetId);
+      const ports = pendingRestore.ports;
+      pendingRestore = null;
+      pendingContinue = null;
+      if (!game) {
+        state.error = "That game is not in the library anymore.";
+        sendView();
+        return;
+      }
+      start(game, { continue: true, ports });
     }
 
     // Opened from Jump back in: once a host is here, ask Continue or Start over.

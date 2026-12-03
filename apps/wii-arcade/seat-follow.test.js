@@ -3,8 +3,10 @@ import app from "./app.yui.js";
 
 // Drives the real app script with a stand-in platform: enough of ctx to mount
 // it, then puts it mid-game and replays roster updates as the platform sends them.
-function rig() {
+function rig({ assets = {} } = {}) {
 	const handlers = {};
+	const sessionHandlers = {};
+	const saves = [];
 	const attached = {}; // player id -> slot, as the controller keeps it
 	const calls = [];
 	const players = [];
@@ -24,7 +26,11 @@ function rig() {
 		ui: loose,
 		log: { warn: () => {} },
 		launch: { item: null },
-		assets: Object.assign(async () => [], { onChange: () => {} }),
+		assets: Object.assign(async (kind) => assets[kind] ?? [], { onChange: () => {} }),
+		sessions: {
+			on: (event, fn) => (sessionHandlers[event] = fn),
+			save: async (session) => (saves.push(session), {}),
+		},
 		library: { list: async () => [], publish: async () => {} },
 		toast: async () => {},
 		wakeLock: null,
@@ -46,7 +52,7 @@ function rig() {
 		},
 	};
 	app.mount(ctx);
-	return { handlers, attached, calls, players, state: () => state };
+	return { handlers, sessionHandlers, saves, attached, calls, players, state: () => state };
 }
 
 const person = (id, slot, extra = {}) => ({ id, slot, name: id, color: "blue", host: false, connected: true, ...extra });
@@ -121,5 +127,43 @@ describe("Wii Arcade follows a passed Yui seat", () => {
 		r.handlers.players();
 		await settle();
 		expect(r.calls).toEqual([]);
+	});
+});
+
+describe("Wii Arcade brings a saved group back", () => {
+	const assets = {
+		game: [{ id: "g1", kind: "game", state: "ready", title: "Mario Kart Wii", metadata: { platform: "wii", game_id: "RMCE01" } }],
+		runtime: [{ id: "r1", kind: "runtime", state: "ready", metadata: { runtime: "dolphin", version: "2609" } }],
+	};
+
+	test("each player gets the Wii Remote on their ticket, and the group is saved again", async () => {
+		const r = rig({ assets });
+		r.players.push(person("ann", 1, { host: true }), person("bo", 2));
+		await settle();
+		r.sessionHandlers.restore({
+			resume: { assetId: "g1", saved: true },
+			seats: [
+				{ position: 0, data: { remote: 1 }, player: r.players[0] },
+				{ position: 1, data: { remote: 0 }, player: r.players[1] },
+				{ position: 2, data: { remote: 2 }, player: null }, // Cy did not come back
+			],
+		});
+		await settle();
+
+		expect(r.state().phase).toBe("playing");
+		expect(r.calls.filter(([kind]) => kind === "attach")).toEqual([["attach", "bo", 0], ["attach", "ann", 1]]);
+		expect(r.saves).toEqual([
+			{
+				key: "asset-g1",
+				title: "Mario Kart Wii",
+				art: undefined,
+				resume: { assetId: "g1", saved: false },
+				seats: [
+					{ player: "bo", label: "Wii Remote 1", data: { remote: 0 } },
+					{ player: "ann", label: "Wii Remote 2", data: { remote: 1 } },
+				],
+				show: false,
+			},
+		]);
 	});
 });
